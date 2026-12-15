@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "adopted_at": "2026-12-15",
+  "adopted_timezone": "Asia/Seoul",
+  "components": [
+    {
+      "name": "AIMer",
+      "repository": "https://github.com/samsungsds-opensource/AIMer",
+      "branch": "main",
+      "upstream_head": "1453a7c3a76d763b23f6459a50bf815d8eb32dc0",
+      "archive": "AIMer.zip",
+      "archive_sha256": "e9a6ad1c16eaaaf7abe6ae9f953b40d9c4addf1adedaca00539077d409682139",
+      "source_path": "vendor/aimer",
+      "license_files": ["license/AIMer-LICENSE.txt", "license/AIMer-NOTICE.txt"],
+      "enabled_profiles": ["AIMer-128f", "AIMer-128s", "AIMer-192f", "AIMer-192s", "AIMer-256f", "AIMer-256s"],
+      "vector_path": "vendor/aimer/KAT",
+      "local_patches": [],
+      "status": "adopted"
+    },
+    {
+      "name": "HAETAE",
+      "repository": "https://github.com/CryptoLabInc/HAETAE",
+      "branch": "main",
+      "upstream_head": "743c31df48183fc8c8a39a4f50a634da1c4af03a",
+      "archive": "HAETAE.zip",
+      "archive_sha256": "9b69afb55ed96a20d9626b3ea729c291f9e4bfd8d880b740fcb30f6955c4ca72",
+      "distribution_version": "1.1.2",
+      "source_path": "vendor/haetae",
+      "license_files": ["license/HAETAE-LICENSE.txt"],
+      "enabled_profiles": ["HAETAE-2", "HAETAE-3", "HAETAE-5"],
+      "vector_path": "vendor/haetae/kat",
+      "local_patches": [],
+      "status": "adopted"
+    },
+    {
+      "name": "NTRU+",
+      "repository": "https://github.com/ntruplus/reference",
+      "branch": "main",
+      "upstream_head": "7166f57807899de407458fa46ce8929ac6491903",
+      "archive": "NTRU+.zip",
+      "archive_sha256": "44fa5b5b6edbb2849322f41e6b0e808874caa9f6efcaa83ba72dce0d47512615",
+      "source_path": "vendor/ntruplus",
+      "license_files": ["license/NTRUplus-LICENSE.txt"],
+      "enabled_profiles": ["NTRUplus-768", "NTRUplus-864", "NTRUplus-1152"],
+      "vector_path": "vendor/ntruplus/KAT",
+      "local_patches": [],
+      "status": "adopted"
+    },
+    {
+      "name": "SMAUG-T",
+      "repository": "https://github.com/CryptoLabInc/SMAUG-T",
+      "branch": "main",
+      "upstream_head": "bbc463cd788eae36c6d155cef667ac9dbd9054cd",
+      "archive": "SMAUG-T.zip",
+      "archive_sha256": "d7213f1618282cbcb4090abe808a164f9689062f2b65b34fd86496b9923200d7",
+      "distribution_version": "1.1.1",
+      "source_path": "vendor/smaug-t",
+      "license_files": ["license/SMAUG-T-LICENSE.txt"],
+      "enabled_profiles": ["SMAUG-T-1", "SMAUG-T-3", "SMAUG-T-5", "SMAUG-T-T"],
+      "vector_path": "vendor/smaug-t/kat",
+      "local_patches": [],
+      "status": "adopted"
+    }
+  ]
+}

@@ -1,0 +1,388 @@
+# Autobricks KpqC
+
+Autobricks KpqC is the Autobricks OpenSSL 3 provider project for the four
+algorithms selected by the Korean Post-Quantum Cryptography competition:
+
+| Family | Operation | Published parameter sets |
+| --- | --- | --- |
+| AIMer | Digital signature | 128f, 128s, 192f, 192s, 256f, 256s |
+| HAETAE | Digital signature | 2, 3, 5 |
+| NTRU+ | Key encapsulation | 768, 864, 1152 |
+| SMAUG-T | Key encapsulation | 1, 3, 5, T |
+
+The project repository and provider identity are `autobricks-kpqc`. The
+loadable provider module is named `autobricks-kpqc.so` on Linux.
+
+## Status
+
+The repository contains a Rust `cdylib` provider, pinned portable C reference
+implementations, an OpenSSL EVP benchmark and validation cases. The provider
+exposes every upstream parameter set: AIMer 128f/128s/192f/192s/256f/256s,
+HAETAE 2/3/5, NTRU+ 768/864/1152 and SMAUG-T 1/3/5/T.
+They have completed key generation and direct EVP signature or KEM functional
+tests on Linux x86-64 with OpenSSL 3.5.10.
+
+This is not a released package. Public-only key import and export, complete
+upstream KAT automation, concurrency testing, sanitizer evidence and package
+installation verification remain required before release.
+
+The initial implementation target is Linux x86-64 with OpenSSL 3.5 or later
+in the OpenSSL 3.x series. Support for another operating system,
+architecture, OpenSSL release or parameter set is not implied until that
+combination has a recorded functional test result.
+
+## Project boundary
+
+The provider exposes KpqC key management, signature and key encapsulation
+operations through public OpenSSL EVP and provider APIs. Algorithm-specific
+code remains behind separate adapters so that upstream formats, constants and
+return conventions do not leak into the provider dispatch layer.
+
+The first release is limited to ephemeral in-memory keys and raw public-key
+exchange. Certificate issuance, PKI integration, TLS negotiation, ASN.1
+object identifiers, persistent private-key storage and hardware-backed key
+isolation are outside this component's current scope.
+
+Private key material belongs to provider-owned key objects. Public key export
+is required for interoperability tests; private-key export is prohibited.
+Unknown algorithm names and mismatched key or operation profiles must be
+rejected rather than mapped to a default.
+
+## Source provenance
+
+Algorithm source may be adopted only from a pinned upstream revision with a
+matching specification and test-vector set. Each adopted revision must record
+the repository URL, full commit ID, archive SHA-256, specification revision,
+license, vector provenance and local patches in `vendor/manifest.json`.
+
+The adopted upstream reference distributions are:
+
+- [AIMer](https://github.com/samsungsds-opensource/AIMer)
+- [HAETAE](https://github.com/CryptoLabInc/HAETAE)
+- [NTRU+](https://github.com/ntruplus/reference)
+- [SMAUG-T](https://github.com/CryptoLabInc/SMAUG-T)
+
+An upstream URL identifies a review source; it does not by itself authorize a
+revision for a release. The revision selected by the manifest is
+authoritative.
+
+### Upstream revision records
+
+The following records identify the latest upstream `HEAD` values adopted on
+2026-12-15. The complete machine-readable records, including source and vector
+paths, are authoritative in `vendor/manifest.json`.
+
+```json
+[
+  {
+    "name": "AIMer",
+    "repository": "https://github.com/samsungsds-opensource/AIMer",
+    "branch": "main",
+    "checked_at": "2026-12-15",
+    "checked_timezone": "Asia/Seoul",
+    "upstream_head": "1453a7c3a76d763b23f6459a50bf815d8eb32dc0",
+    "archive_sha256": "e9a6ad1c16eaaaf7abe6ae9f953b40d9c4addf1adedaca00539077d409682139",
+    "enabled_profiles": ["AIMer-128f", "AIMer-128s", "AIMer-192f", "AIMer-192s", "AIMer-256f", "AIMer-256s"],
+    "status": "adopted"
+  },
+  {
+    "name": "HAETAE",
+    "repository": "https://github.com/CryptoLabInc/HAETAE",
+    "branch": "main",
+    "checked_at": "2026-12-15",
+    "checked_timezone": "Asia/Seoul",
+    "upstream_head": "743c31df48183fc8c8a39a4f50a634da1c4af03a",
+    "archive_sha256": "9b69afb55ed96a20d9626b3ea729c291f9e4bfd8d880b740fcb30f6955c4ca72",
+    "enabled_profiles": ["HAETAE-2", "HAETAE-3", "HAETAE-5"],
+    "status": "adopted"
+  },
+  {
+    "name": "NTRU+",
+    "repository": "https://github.com/ntruplus/reference",
+    "branch": "main",
+    "checked_at": "2026-12-15",
+    "checked_timezone": "Asia/Seoul",
+    "upstream_head": "7166f57807899de407458fa46ce8929ac6491903",
+    "archive_sha256": "44fa5b5b6edbb2849322f41e6b0e808874caa9f6efcaa83ba72dce0d47512615",
+    "enabled_profiles": ["NTRUplus-768", "NTRUplus-864", "NTRUplus-1152"],
+    "status": "adopted"
+  },
+  {
+    "name": "SMAUG-T",
+    "repository": "https://github.com/CryptoLabInc/SMAUG-T",
+    "branch": "main",
+    "checked_at": "2026-12-15",
+    "checked_timezone": "Asia/Seoul",
+    "upstream_head": "bbc463cd788eae36c6d155cef667ac9dbd9054cd",
+    "archive_sha256": "d7213f1618282cbcb4090abe808a164f9689062f2b65b34fd86496b9923200d7",
+    "enabled_profiles": ["SMAUG-T-1", "SMAUG-T-3", "SMAUG-T-5", "SMAUG-T-T"],
+    "status": "adopted"
+  }
+]
+```
+
+The adoption and update process is controlled as follows:
+
+```mermaid
+flowchart TD
+    A[Read upstream default-branch HEAD] --> B[Record full commit and check time]
+    B --> C[Download the source archive]
+    C --> D[Verify SHA-256 and license notices]
+    D --> E[Review specification and vector provenance]
+    E --> F[Import selected portable source under vendor]
+    F --> G[Record local patches and symbol namespaces]
+    G --> H[Run matching upstream KATs]
+    H --> I[Run OpenSSL EVP integration tests]
+    I --> J{All required tests pass?}
+    J -- No --> K[Keep revision unadopted]
+    J -- Yes --> L[Mark manifest revision adopted]
+    L --> M[Build a release from the pinned revision]
+    N[Later upstream HEAD] --> O[Create a new review record]
+    O --> C
+```
+
+An upstream update never changes an adopted build implicitly. A new `HEAD`
+is a new review input and must repeat license, provenance, KAT and EVP
+verification before it replaces a pinned revision.
+
+## Security requirements
+
+- Entropy must come through a reviewed OpenSSL-compatible bridge, and entropy
+  failures must propagate to the caller.
+- Input and output lengths must be validated before allocation and before
+  calling a fixed-size upstream function.
+- Secret buffers and provider-owned private allocations must be cleared on
+  every success and failure path.
+- Deterministic random generators are permitted only in test executables and
+  must not be compiled into the provider module.
+- Secrets, seeds, private keys, shared secrets and intermediate values must
+  not be written to diagnostics.
+- Each concurrent operation must own an independent context. Mutable key or
+  operation state must not be process-global.
+- Ciphertext rejection behavior must follow the pinned scheme specification
+  without exposing a validity oracle through logs or an additional API.
+
+This software boundary does not provide hardware isolation. Functional test
+success does not establish side-channel resistance, certification or
+production approval.
+
+## Build and use the provider
+
+### Prerequisites
+
+- Linux x86-64;
+- Rust 1.85 or later;
+- a C11 compiler; and
+- an OpenSSL 3.5 installation containing headers and shared libraries.
+
+The OpenSSL headers used for compilation and the OpenSSL runtime library must
+belong to the same installation. Set `OPENSSL_PREFIX` to that installation
+prefix; do not point it at the system OpenSSL 3.0 installation.
+
+### Build from source
+
+```bash
+OPENSSL_PREFIX=<openssl-3.5-prefix>
+
+OPENSSL_DIR="$OPENSSL_PREFIX" cargo build --release
+
+mkdir -p bin/providers
+cp bin/cargo/release/libautobricks_kpqc.so \
+    bin/providers/autobricks-kpqc.so
+```
+
+The Rust build artifact is
+`bin/cargo/release/libautobricks_kpqc.so`. OpenSSL resolves a provider by its
+provider name, so the deployable module must be named
+`autobricks-kpqc.so`. `bin/providers/` is the development location; it is not
+an installation directory.
+
+### Load and inspect a development build
+
+```bash
+LD_LIBRARY_PATH="$OPENSSL_PREFIX/lib" \
+    "$OPENSSL_PREFIX/bin/openssl" list -providers \
+    -provider-path ./bin/providers \
+    -provider default \
+    -provider autobricks-kpqc
+
+LD_LIBRARY_PATH="$OPENSSL_PREFIX/lib" \
+    "$OPENSSL_PREFIX/bin/openssl" list -key-managers \
+    -provider-path ./bin/providers \
+    -provider default \
+    -provider autobricks-kpqc
+```
+
+Both commands must show the `autobricks-kpqc` provider. The key-manager list
+must include all 16 enabled profiles. Loading `default` as well as
+`autobricks-kpqc` keeps the standard OpenSSL algorithms available in the same
+library context.
+
+The benchmark is the supplied executable consumer. It dynamically loads the
+built module and exercises key generation plus every signature and KEM
+operation through EVP:
+
+```bash
+LD_LIBRARY_PATH="$OPENSSL_PREFIX/lib" \
+    bin/bm-kpqc \
+    --provider-path ./bin/providers \
+    --samples 1000
+```
+
+Run `scripts/validate.sh --openssl-prefix "$OPENSSL_PREFIX"` first when the
+benchmark executable has not yet been built.
+
+### Use from an EVP application
+
+An application creates its own OpenSSL library context, sets the provider
+search directory and loads both providers before fetching an algorithm:
+
+```c
+OSSL_LIB_CTX *libctx = NULL;
+OSSL_PROVIDER *default_provider = NULL;
+OSSL_PROVIDER *kpqc_provider = NULL;
+EVP_PKEY_CTX *keygen = NULL;
+EVP_PKEY *key = NULL;
+int ok = 0;
+
+libctx = OSSL_LIB_CTX_new();
+if (libctx == NULL ||
+    !OSSL_PROVIDER_set_default_search_path(libctx, provider_directory))
+    goto cleanup;
+default_provider = OSSL_PROVIDER_load(libctx, "default");
+kpqc_provider = OSSL_PROVIDER_load(libctx, "autobricks-kpqc");
+if (default_provider == NULL || kpqc_provider == NULL)
+    goto cleanup;
+keygen = EVP_PKEY_CTX_new_from_name(
+    libctx, "AIMer-256s", "provider=autobricks-kpqc");
+if (keygen == NULL || EVP_PKEY_keygen_init(keygen) <= 0 ||
+    EVP_PKEY_generate(keygen, &key) <= 0)
+    goto cleanup;
+
+/* Use key with the matching EVP signature operation here. */
+ok = 1;
+
+cleanup:
+EVP_PKEY_free(key);
+EVP_PKEY_CTX_free(keygen);
+OSSL_PROVIDER_unload(kpqc_provider);
+OSSL_PROVIDER_unload(default_provider);
+OSSL_LIB_CTX_free(libctx);
+```
+
+Signature applications continue with `EVP_DigestSignInit_ex`,
+`EVP_DigestSign`, `EVP_DigestVerifyInit_ex` and `EVP_DigestVerify`. KEM
+applications use `EVP_PKEY_encapsulate_init`, `EVP_PKEY_encapsulate`,
+`EVP_PKEY_decapsulate_init` and `EVP_PKEY_decapsulate`. Every return value must
+be checked and all EVP, key and provider objects must be released. The complete
+checked call sequences are implemented in
+[`benchmark/bm_kpqc.c`](benchmark/bm_kpqc.c).
+
+Current keys are ephemeral provider-owned objects. This version does not
+provide key encoding, persistent key files, certificate integration or TLS
+negotiation, so `openssl genpkey`, certificate commands and TLS commands are
+not supported usage paths for these algorithms.
+
+### Installed module configuration
+
+The canonical installed module location is
+`/usr/lib/autobricks/autobricks-kpqc.so`. A component that loads it through an
+OpenSSL configuration file keeps that configuration under
+`/etc/autobricks/kpqc/`. For example:
+
+```ini
+openssl_conf = autobricks_init
+
+[autobricks_init]
+providers = autobricks_providers
+
+[autobricks_providers]
+default = default_provider
+autobricks-kpqc = kpqc_provider
+
+[default_provider]
+activate = 1
+
+[kpqc_provider]
+module = /usr/lib/autobricks/autobricks-kpqc.so
+activate = 1
+```
+
+Select that file explicitly for a process and verify the loaded provider:
+
+```bash
+OPENSSL_CONF=/etc/autobricks/kpqc/openssl.cnf \
+LD_LIBRARY_PATH="$OPENSSL_PREFIX/lib" \
+    "$OPENSSL_PREFIX/bin/openssl" list -providers
+```
+
+Installing into `/usr/lib/autobricks/` and writing configuration under `/etc`
+must be performed by the package or an authorized administrator. A source
+build alone does not modify the host installation.
+
+## Verification requirements
+
+Every enabled parameter set must pass its matching upstream known-answer
+tests and public EVP integration tests. Verification must cover:
+
+- provider discovery, repeated load and unload, and unavailable-module
+  failure;
+- key generation and public-key export and import;
+- signature generation, public-only verification and tamper rejection;
+- encapsulation, decapsulation, shared-secret agreement and malformed input;
+- denial of private-key export;
+- entropy failure, allocation failure and cleanup paths;
+- independent concurrent operation contexts; and
+- the exact OpenSSL header and runtime versions selected for the test.
+
+Test specifications are registered under `test/` with stable `TC-NNN`
+identifiers. Executable test and validation runners belong under `scripts/`.
+Intermediate development binaries belong under `bin/`; only completed
+distribution packages belong under `build/`.
+
+The complete current acceptance matrix is in [TESTCASE.md](TESTCASE.md), and
+the verified environment, 1,000-sample results and bottleneck analysis are in
+[REPORT.md](REPORT.md).
+
+Compilation or provider discovery alone is not functional proof. A supported
+combination requires direct signing and verification or encapsulation and
+decapsulation through EVP, as applicable.
+
+### Development validation
+
+The validation runner requires a separately installed OpenSSL 3.5 prefix. It
+does not select a machine-specific path automatically.
+
+```bash
+scripts/validate.sh --openssl-prefix <openssl-3.5-prefix>
+```
+
+The runner builds intermediate artifacts under `bin/`, writes the provider to
+`bin/providers/autobricks-kpqc.so`, writes the EVP benchmark to
+`bin/bm-kpqc`, verifies provider discovery and exercises all four enabled
+algorithm families across all 16 enabled profiles. Run a longer benchmark with
+the matching OpenSSL runtime library:
+
+```bash
+LD_LIBRARY_PATH=<openssl-3.5-prefix>/lib \
+    bin/bm-kpqc --provider-path ./bin/providers --samples 1000
+```
+
+## Runtime and packaging conventions
+
+Autobricks KpqC follows the Autobricks filesystem and package conventions.
+Configuration, when introduced, is loaded from `/etc/autobricks/kpqc/`.
+Provider libraries are installed under `/usr/lib/autobricks/`. Deployment
+values must not be hardcoded in source or scripts.
+
+Project versions use `major.minor.build`, with a positive monotonically
+increasing build number. Operator-visible failures use numeric codes allocated
+to this project by the Autobricks Family error registry and documented in the
+repository-root `ERROR.md` before use.
+
+## Licenses
+
+Verified third-party license texts and source-identification hashes are kept
+in [license/README.md](license/README.md). Distribution packaging must carry
+the notices required by the exact source and OpenSSL revisions included in
+that build.

@@ -1,0 +1,582 @@
+#include "native.h"
+#include <openssl/core.h>
+#include <openssl/core_dispatch.h>
+#include <openssl/core_names.h>
+#include <openssl/params.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define PROPERTIES "provider=autobricks-kpqc"
+
+enum operation_kind { SIGNATURE, KEM };
+
+struct profile {
+    const char *name;
+    enum operation_kind kind;
+    int security_bits;
+    size_t (*public_key_bytes)(void);
+    size_t (*private_key_bytes)(void);
+    size_t (*result_bytes)(void);
+    size_t (*secret_bytes)(void);
+    int (*keypair)(uint8_t *, uint8_t *, kpqc_entropy_callback, void *);
+    int (*sign)(uint8_t *, size_t *, const uint8_t *, size_t,
+                const uint8_t *, kpqc_entropy_callback, void *);
+    int (*verify)(const uint8_t *, size_t, const uint8_t *, size_t,
+                  const uint8_t *);
+    int (*encapsulate)(uint8_t *, uint8_t *, const uint8_t *,
+                       kpqc_entropy_callback, void *);
+    int (*decapsulate)(uint8_t *, const uint8_t *, const uint8_t *);
+};
+
+struct provider_context {
+    const OSSL_CORE_HANDLE *handle;
+    OSSL_FUNC_get_entropy_fn *get_entropy;
+    OSSL_FUNC_cleanup_entropy_fn *cleanup_entropy;
+};
+
+struct key {
+    struct provider_context *provider;
+    const struct profile *profile;
+    unsigned char *public_key;
+    unsigned char *private_key;
+    size_t public_length;
+    size_t private_length;
+};
+
+struct generation_context {
+    struct provider_context *provider;
+    const struct profile *profile;
+};
+
+struct operation_context {
+    struct provider_context *provider;
+    struct key *key;
+};
+
+static void cleanse(void *pointer, size_t length)
+{
+    volatile unsigned char *byte = pointer;
+    while (length-- != 0)
+        *byte++ = 0;
+}
+
+static void sizes(const struct profile *profile, size_t *public_length,
+                  size_t *private_length, size_t *result_length,
+                  size_t *secret_length)
+{
+    *public_length = profile->public_key_bytes();
+    *private_length = profile->private_key_bytes();
+    *result_length = profile->result_bytes();
+    *secret_length = profile->secret_bytes == NULL ? 0 : profile->secret_bytes();
+}
+
+static int entropy(void *argument, uint8_t *output, size_t length)
+{
+    struct provider_context *provider = argument;
+    unsigned char *source = NULL;
+    size_t received;
+    if (provider == NULL || provider->get_entropy == NULL ||
+        provider->cleanup_entropy == NULL || length > (size_t)INT32_MAX / 8)
+        return 0;
+    received = provider->get_entropy(provider->handle, &source,
+                                     (int)(length * 8), length, length);
+    if (received != length || source == NULL) {
+        if (source != NULL)
+            provider->cleanup_entropy(provider->handle, source, received);
+        return 0;
+    }
+    memcpy(output, source, length);
+    provider->cleanup_entropy(provider->handle, source, received);
+    return 1;
+}
+
+static struct key *new_key(struct provider_context *provider,
+                           const struct profile *profile)
+{
+    struct key *key = calloc(1, sizeof(*key));
+    if (key != NULL) {
+        key->provider = provider;
+        key->profile = profile;
+    }
+    return key;
+}
+
+static void free_key(void *key_data)
+{
+    struct key *key = key_data;
+    if (key == NULL)
+        return;
+    if (key->private_key != NULL) {
+        cleanse(key->private_key, key->private_length);
+        free(key->private_key);
+    }
+    free(key->public_key);
+    cleanse(key, sizeof(*key));
+    free(key);
+}
+
+static void *new_generation(struct provider_context *provider,
+                            const struct profile *profile, int selection)
+{
+    struct generation_context *context;
+    if ((selection & OSSL_KEYMGMT_SELECT_KEYPAIR) == 0)
+        return NULL;
+    context = calloc(1, sizeof(*context));
+    if (context != NULL) {
+        context->provider = provider;
+        context->profile = profile;
+    }
+    return context;
+}
+
+#define SIGNATURE_PROFILE(VARIABLE, FAMILY, PROFILE_NAME, LABEL, BITS)         \
+    static const struct profile VARIABLE = {                                  \
+        LABEL, SIGNATURE, BITS,                                                \
+        kpqc_##FAMILY##_##PROFILE_NAME##_public_key_bytes,                    \
+        kpqc_##FAMILY##_##PROFILE_NAME##_private_key_bytes,                   \
+        kpqc_##FAMILY##_##PROFILE_NAME##_signature_bytes, NULL,               \
+        kpqc_##FAMILY##_##PROFILE_NAME##_keypair,                             \
+        kpqc_##FAMILY##_##PROFILE_NAME##_sign,                                \
+        kpqc_##FAMILY##_##PROFILE_NAME##_verify, NULL, NULL                    \
+    }
+
+#define KEM_PROFILE(VARIABLE, FAMILY, PROFILE_NAME, LABEL, BITS)               \
+    static const struct profile VARIABLE = {                                  \
+        LABEL, KEM, BITS,                                                      \
+        kpqc_##FAMILY##_##PROFILE_NAME##_public_key_bytes,                    \
+        kpqc_##FAMILY##_##PROFILE_NAME##_private_key_bytes,                   \
+        kpqc_##FAMILY##_##PROFILE_NAME##_ciphertext_bytes,                    \
+        kpqc_##FAMILY##_##PROFILE_NAME##_shared_secret_bytes,                 \
+        kpqc_##FAMILY##_##PROFILE_NAME##_keypair, NULL, NULL,                 \
+        kpqc_##FAMILY##_##PROFILE_NAME##_encapsulate,                         \
+        kpqc_##FAMILY##_##PROFILE_NAME##_decapsulate                          \
+    }
+
+SIGNATURE_PROFILE(profile_aimer_128f, aimer, 128f, "AIMer-128f", 128);
+SIGNATURE_PROFILE(profile_aimer_128s, aimer, 128s, "AIMer-128s", 128);
+SIGNATURE_PROFILE(profile_aimer_192f, aimer, 192f, "AIMer-192f", 192);
+SIGNATURE_PROFILE(profile_aimer_192s, aimer, 192s, "AIMer-192s", 192);
+SIGNATURE_PROFILE(profile_aimer_256f, aimer, 256f, "AIMer-256f", 256);
+SIGNATURE_PROFILE(profile_aimer_256s, aimer, 256s, "AIMer-256s", 256);
+SIGNATURE_PROFILE(profile_haetae_2, haetae, 2, "HAETAE-2", 128);
+SIGNATURE_PROFILE(profile_haetae_3, haetae, 3, "HAETAE-3", 192);
+SIGNATURE_PROFILE(profile_haetae_5, haetae, 5, "HAETAE-5", 256);
+KEM_PROFILE(profile_ntruplus_768, ntruplus, 768, "NTRUplus-768", 128);
+KEM_PROFILE(profile_ntruplus_864, ntruplus, 864, "NTRUplus-864", 192);
+KEM_PROFILE(profile_ntruplus_1152, ntruplus, 1152, "NTRUplus-1152", 256);
+KEM_PROFILE(profile_smaug_t_1, smaug_t, 1, "SMAUG-T-1", 128);
+KEM_PROFILE(profile_smaug_t_3, smaug_t, 3, "SMAUG-T-3", 192);
+KEM_PROFILE(profile_smaug_t_5, smaug_t, 5, "SMAUG-T-5", 256);
+KEM_PROFILE(profile_smaug_t_t, smaug_t, t, "SMAUG-T-T", 128);
+
+#define PROFILE_CONSTRUCTORS(NAME, PROFILE)                                    \
+    static void *NAME##_new(void *provider)                                    \
+    { return new_key(provider, &PROFILE); }                                    \
+    static void *NAME##_gen_init(void *provider, int selection,                \
+                                  const OSSL_PARAM parameters[])                \
+    { (void)parameters; return new_generation(provider, &PROFILE, selection); }
+
+PROFILE_CONSTRUCTORS(aimer_128f, profile_aimer_128f)
+PROFILE_CONSTRUCTORS(aimer_128s, profile_aimer_128s)
+PROFILE_CONSTRUCTORS(aimer_192f, profile_aimer_192f)
+PROFILE_CONSTRUCTORS(aimer_192s, profile_aimer_192s)
+PROFILE_CONSTRUCTORS(aimer_256f, profile_aimer_256f)
+PROFILE_CONSTRUCTORS(aimer_256s, profile_aimer_256s)
+PROFILE_CONSTRUCTORS(haetae_2, profile_haetae_2)
+PROFILE_CONSTRUCTORS(haetae_3, profile_haetae_3)
+PROFILE_CONSTRUCTORS(haetae_5, profile_haetae_5)
+PROFILE_CONSTRUCTORS(ntruplus_768, profile_ntruplus_768)
+PROFILE_CONSTRUCTORS(ntruplus_864, profile_ntruplus_864)
+PROFILE_CONSTRUCTORS(ntruplus_1152, profile_ntruplus_1152)
+PROFILE_CONSTRUCTORS(smaug_t_1, profile_smaug_t_1)
+PROFILE_CONSTRUCTORS(smaug_t_3, profile_smaug_t_3)
+PROFILE_CONSTRUCTORS(smaug_t_5, profile_smaug_t_5)
+PROFILE_CONSTRUCTORS(smaug_t_t, profile_smaug_t_t)
+
+static void free_generation(void *context) { free(context); }
+
+static void *generate(void *generation_data, OSSL_CALLBACK *callback,
+                      void *callback_argument)
+{
+    struct generation_context *generation = generation_data;
+    struct key *key;
+    size_t result_length, secret_length;
+    int status = -1;
+    (void)callback;
+    (void)callback_argument;
+    if (generation == NULL)
+        return NULL;
+    key = new_key(generation->provider, generation->profile);
+    if (key == NULL)
+        return NULL;
+    sizes(key->profile, &key->public_length, &key->private_length,
+          &result_length, &secret_length);
+    key->public_key = calloc(1, key->public_length);
+    key->private_key = calloc(1, key->private_length);
+    if (key->public_key == NULL || key->private_key == NULL)
+        goto failure;
+    status = key->profile->keypair(key->public_key, key->private_key, entropy,
+                                   key->provider);
+    if (status == 0)
+        return key;
+failure:
+    free_key(key);
+    return NULL;
+}
+
+static int key_has(const void *key_data, int selection)
+{
+    const struct key *key = key_data;
+    if (key == NULL)
+        return 0;
+    if ((selection & OSSL_KEYMGMT_SELECT_PUBLIC_KEY) && key->public_key == NULL)
+        return 0;
+    if ((selection & OSSL_KEYMGMT_SELECT_PRIVATE_KEY) &&
+        key->private_key == NULL)
+        return 0;
+    return 1;
+}
+
+static int key_validate(const void *key, int selection, int check_type)
+{
+    (void)check_type;
+    return key_has(key, selection);
+}
+
+static int key_get_params(void *key_data, OSSL_PARAM parameters[])
+{
+    struct key *key = key_data;
+    OSSL_PARAM *parameter;
+    size_t public_length = 0, private_length = 0, result_length = 0;
+    size_t secret_length = 0;
+    if (key == NULL)
+        return 0;
+    sizes(key->profile, &public_length, &private_length, &result_length,
+          &secret_length);
+    parameter = OSSL_PARAM_locate(parameters, OSSL_PKEY_PARAM_BITS);
+    if (parameter != NULL &&
+        !OSSL_PARAM_set_int(parameter, key->profile->security_bits))
+        return 0;
+    parameter = OSSL_PARAM_locate(parameters, OSSL_PKEY_PARAM_SECURITY_BITS);
+    if (parameter != NULL &&
+        !OSSL_PARAM_set_int(parameter, key->profile->security_bits))
+        return 0;
+    parameter = OSSL_PARAM_locate(parameters, OSSL_PKEY_PARAM_MAX_SIZE);
+    return parameter == NULL || OSSL_PARAM_set_size_t(parameter, result_length);
+}
+
+static const OSSL_PARAM gettable_key_params[] = {
+    OSSL_PARAM_int(OSSL_PKEY_PARAM_BITS, NULL),
+    OSSL_PARAM_int(OSSL_PKEY_PARAM_SECURITY_BITS, NULL),
+    OSSL_PARAM_size_t(OSSL_PKEY_PARAM_MAX_SIZE, NULL), OSSL_PARAM_END
+};
+
+static const OSSL_PARAM *key_gettable_params(void *provider)
+{
+    (void)provider;
+    return gettable_key_params;
+}
+
+#define KEYMGMT_TABLE(TABLE, NAME)                                              \
+    static const OSSL_DISPATCH TABLE[] = {                                     \
+        { OSSL_FUNC_KEYMGMT_NEW, (void (*)(void))NAME##_new },                 \
+        { OSSL_FUNC_KEYMGMT_GEN_INIT, (void (*)(void))NAME##_gen_init },       \
+        { OSSL_FUNC_KEYMGMT_GEN, (void (*)(void))generate },                   \
+        { OSSL_FUNC_KEYMGMT_GEN_CLEANUP, (void (*)(void))free_generation },    \
+        { OSSL_FUNC_KEYMGMT_FREE, (void (*)(void))free_key },                  \
+        { OSSL_FUNC_KEYMGMT_HAS, (void (*)(void))key_has },                    \
+        { OSSL_FUNC_KEYMGMT_VALIDATE, (void (*)(void))key_validate },          \
+        { OSSL_FUNC_KEYMGMT_GET_PARAMS, (void (*)(void))key_get_params },      \
+        { OSSL_FUNC_KEYMGMT_GETTABLE_PARAMS,                                   \
+          (void (*)(void))key_gettable_params },                              \
+        { 0, NULL }                                                            \
+    }
+
+KEYMGMT_TABLE(aimer_128f_keymgmt, aimer_128f);
+KEYMGMT_TABLE(aimer_128s_keymgmt, aimer_128s);
+KEYMGMT_TABLE(aimer_192f_keymgmt, aimer_192f);
+KEYMGMT_TABLE(aimer_192s_keymgmt, aimer_192s);
+KEYMGMT_TABLE(aimer_256f_keymgmt, aimer_256f);
+KEYMGMT_TABLE(aimer_256s_keymgmt, aimer_256s);
+KEYMGMT_TABLE(haetae_2_keymgmt, haetae_2);
+KEYMGMT_TABLE(haetae_3_keymgmt, haetae_3);
+KEYMGMT_TABLE(haetae_5_keymgmt, haetae_5);
+KEYMGMT_TABLE(ntruplus_768_keymgmt, ntruplus_768);
+KEYMGMT_TABLE(ntruplus_864_keymgmt, ntruplus_864);
+KEYMGMT_TABLE(ntruplus_1152_keymgmt, ntruplus_1152);
+KEYMGMT_TABLE(smaug_t_1_keymgmt, smaug_t_1);
+KEYMGMT_TABLE(smaug_t_3_keymgmt, smaug_t_3);
+KEYMGMT_TABLE(smaug_t_5_keymgmt, smaug_t_5);
+KEYMGMT_TABLE(smaug_t_t_keymgmt, smaug_t_t);
+
+static void *new_operation(void *provider, const char *properties)
+{
+    struct operation_context *context = calloc(1, sizeof(*context));
+    (void)properties;
+    if (context != NULL)
+        context->provider = provider;
+    return context;
+}
+
+static void free_operation(void *context) { free(context); }
+
+static int operation_init(void *operation_data, void *key_data,
+                          const OSSL_PARAM parameters[])
+{
+    struct operation_context *operation = operation_data;
+    (void)parameters;
+    if (operation == NULL || key_data == NULL)
+        return 0;
+    operation->key = key_data;
+    return 1;
+}
+
+static int digest_init(void *operation, const char *digest, void *key,
+                       const OSSL_PARAM parameters[])
+{
+    if (digest != NULL && digest[0] != '\0')
+        return 0;
+    return operation_init(operation, key, parameters);
+}
+
+static int sign_message(void *operation_data, unsigned char *signature,
+                        size_t *signature_length, size_t signature_capacity,
+                        const unsigned char *message, size_t message_length)
+{
+    struct operation_context *operation = operation_data;
+    size_t public_length = 0, private_length = 0, maximum = 0;
+    size_t secret_length = 0;
+    if (operation == NULL || operation->key == NULL ||
+        operation->key->private_key == NULL || signature_length == NULL)
+        return 0;
+    sizes(operation->key->profile, &public_length, &private_length, &maximum,
+          &secret_length);
+    if (signature == NULL) {
+        *signature_length = maximum;
+        return 1;
+    }
+    if (signature_capacity < maximum)
+        return 0;
+    if (operation->key->profile->kind != SIGNATURE)
+        return 0;
+    return operation->key->profile->sign(
+               signature, signature_length, message, message_length,
+               operation->key->private_key, entropy, operation->provider) == 0;
+}
+
+static int verify_message(void *operation_data, const unsigned char *signature,
+                          size_t signature_length,
+                          const unsigned char *message, size_t message_length)
+{
+    struct operation_context *operation = operation_data;
+    if (operation == NULL || operation->key == NULL ||
+        operation->key->public_key == NULL)
+        return 0;
+    if (operation->key->profile->kind != SIGNATURE)
+        return 0;
+    return operation->key->profile->verify(
+               signature, signature_length, message, message_length,
+               operation->key->public_key) == 0;
+}
+
+static const OSSL_DISPATCH signature_functions[] = {
+    { OSSL_FUNC_SIGNATURE_NEWCTX, (void (*)(void))new_operation },
+    { OSSL_FUNC_SIGNATURE_SIGN_INIT, (void (*)(void))operation_init },
+    { OSSL_FUNC_SIGNATURE_SIGN, (void (*)(void))sign_message },
+    { OSSL_FUNC_SIGNATURE_VERIFY_INIT, (void (*)(void))operation_init },
+    { OSSL_FUNC_SIGNATURE_VERIFY, (void (*)(void))verify_message },
+    { OSSL_FUNC_SIGNATURE_DIGEST_SIGN_INIT, (void (*)(void))digest_init },
+    { OSSL_FUNC_SIGNATURE_DIGEST_SIGN, (void (*)(void))sign_message },
+    { OSSL_FUNC_SIGNATURE_DIGEST_VERIFY_INIT, (void (*)(void))digest_init },
+    { OSSL_FUNC_SIGNATURE_DIGEST_VERIFY, (void (*)(void))verify_message },
+    { OSSL_FUNC_SIGNATURE_FREECTX, (void (*)(void))free_operation },
+    { 0, NULL }
+};
+
+static int encapsulate(void *operation_data, unsigned char *ciphertext,
+                       size_t *ciphertext_length, unsigned char *secret,
+                       size_t *secret_length)
+{
+    struct operation_context *operation = operation_data;
+    size_t public_length = 0, private_length = 0, required_ciphertext = 0;
+    size_t required_secret = 0;
+    if (operation == NULL || operation->key == NULL ||
+        operation->key->public_key == NULL || ciphertext_length == NULL ||
+        secret_length == NULL)
+        return 0;
+    sizes(operation->key->profile, &public_length, &private_length,
+          &required_ciphertext, &required_secret);
+    if (ciphertext == NULL || secret == NULL) {
+        *ciphertext_length = required_ciphertext;
+        *secret_length = required_secret;
+        return 1;
+    }
+    if (*ciphertext_length < required_ciphertext ||
+        *secret_length < required_secret)
+        return 0;
+    *ciphertext_length = required_ciphertext;
+    *secret_length = required_secret;
+    if (operation->key->profile->kind != KEM)
+        return 0;
+    return operation->key->profile->encapsulate(
+               ciphertext, secret, operation->key->public_key, entropy,
+               operation->provider) == 0;
+}
+
+static int decapsulate(void *operation_data, unsigned char *secret,
+                       size_t *secret_length, const unsigned char *ciphertext,
+                       size_t ciphertext_length)
+{
+    struct operation_context *operation = operation_data;
+    size_t public_length = 0, private_length = 0, required_ciphertext = 0;
+    size_t required_secret = 0;
+    if (operation == NULL || operation->key == NULL ||
+        operation->key->private_key == NULL || secret_length == NULL)
+        return 0;
+    sizes(operation->key->profile, &public_length, &private_length,
+          &required_ciphertext, &required_secret);
+    if (secret == NULL) {
+        *secret_length = required_secret;
+        return 1;
+    }
+    if (ciphertext == NULL || ciphertext_length != required_ciphertext ||
+        *secret_length < required_secret)
+        return 0;
+    *secret_length = required_secret;
+    if (operation->key->profile->kind != KEM)
+        return 0;
+    return operation->key->profile->decapsulate(
+               secret, ciphertext, operation->key->private_key) == 0;
+}
+
+static const OSSL_DISPATCH kem_functions[] = {
+    { OSSL_FUNC_KEM_NEWCTX, (void (*)(void))new_operation },
+    { OSSL_FUNC_KEM_ENCAPSULATE_INIT, (void (*)(void))operation_init },
+    { OSSL_FUNC_KEM_ENCAPSULATE, (void (*)(void))encapsulate },
+    { OSSL_FUNC_KEM_DECAPSULATE_INIT, (void (*)(void))operation_init },
+    { OSSL_FUNC_KEM_DECAPSULATE, (void (*)(void))decapsulate },
+    { OSSL_FUNC_KEM_FREECTX, (void (*)(void))free_operation },
+    { 0, NULL }
+};
+
+static const OSSL_ALGORITHM keymgmt[] = {
+#define KEYMGMT_ENTRY(NAME, TABLE) { NAME, PROPERTIES, TABLE, NAME " key management" }
+    KEYMGMT_ENTRY("AIMer-128f", aimer_128f_keymgmt),
+    KEYMGMT_ENTRY("AIMer-128s", aimer_128s_keymgmt),
+    KEYMGMT_ENTRY("AIMer-192f", aimer_192f_keymgmt),
+    KEYMGMT_ENTRY("AIMer-192s", aimer_192s_keymgmt),
+    KEYMGMT_ENTRY("AIMer-256f", aimer_256f_keymgmt),
+    KEYMGMT_ENTRY("AIMer-256s", aimer_256s_keymgmt),
+    KEYMGMT_ENTRY("HAETAE-2", haetae_2_keymgmt),
+    KEYMGMT_ENTRY("HAETAE-3", haetae_3_keymgmt),
+    KEYMGMT_ENTRY("HAETAE-5", haetae_5_keymgmt),
+    KEYMGMT_ENTRY("NTRUplus-768", ntruplus_768_keymgmt),
+    KEYMGMT_ENTRY("NTRUplus-864", ntruplus_864_keymgmt),
+    KEYMGMT_ENTRY("NTRUplus-1152", ntruplus_1152_keymgmt),
+    KEYMGMT_ENTRY("SMAUG-T-1", smaug_t_1_keymgmt),
+    KEYMGMT_ENTRY("SMAUG-T-3", smaug_t_3_keymgmt),
+    KEYMGMT_ENTRY("SMAUG-T-5", smaug_t_5_keymgmt),
+    KEYMGMT_ENTRY("SMAUG-T-T", smaug_t_t_keymgmt),
+    { NULL, NULL, NULL, NULL }
+};
+
+static const OSSL_ALGORITHM signatures[] = {
+#define SIGNATURE_ENTRY(NAME) { NAME, PROPERTIES, signature_functions, NAME " signature" }
+    SIGNATURE_ENTRY("AIMer-128f"),
+    SIGNATURE_ENTRY("AIMer-128s"),
+    SIGNATURE_ENTRY("AIMer-192f"),
+    SIGNATURE_ENTRY("AIMer-192s"),
+    SIGNATURE_ENTRY("AIMer-256f"),
+    SIGNATURE_ENTRY("AIMer-256s"),
+    SIGNATURE_ENTRY("HAETAE-2"),
+    SIGNATURE_ENTRY("HAETAE-3"),
+    SIGNATURE_ENTRY("HAETAE-5"),
+    { NULL, NULL, NULL, NULL }
+};
+
+static const OSSL_ALGORITHM kems[] = {
+#define KEM_ENTRY(NAME) { NAME, PROPERTIES, kem_functions, NAME " KEM" }
+    KEM_ENTRY("NTRUplus-768"),
+    KEM_ENTRY("NTRUplus-864"),
+    KEM_ENTRY("NTRUplus-1152"),
+    KEM_ENTRY("SMAUG-T-1"),
+    KEM_ENTRY("SMAUG-T-3"),
+    KEM_ENTRY("SMAUG-T-5"),
+    KEM_ENTRY("SMAUG-T-T"),
+    { NULL, NULL, NULL, NULL }
+};
+
+static const OSSL_ALGORITHM *query(void *provider, int operation,
+                                   int *no_cache)
+{
+    (void)provider;
+    *no_cache = 0;
+    if (operation == OSSL_OP_KEYMGMT)
+        return keymgmt;
+    if (operation == OSSL_OP_SIGNATURE)
+        return signatures;
+    if (operation == OSSL_OP_KEM)
+        return kems;
+    return NULL;
+}
+
+static const OSSL_PARAM provider_params[] = {
+    OSSL_PARAM_utf8_ptr(OSSL_PROV_PARAM_NAME, NULL, 0),
+    OSSL_PARAM_utf8_ptr(OSSL_PROV_PARAM_VERSION, NULL, 0),
+    OSSL_PARAM_int(OSSL_PROV_PARAM_STATUS, NULL), OSSL_PARAM_END
+};
+
+static const OSSL_PARAM *gettable_params(void *provider)
+{
+    (void)provider;
+    return provider_params;
+}
+
+static int get_params(void *provider, OSSL_PARAM parameters[])
+{
+    OSSL_PARAM *parameter;
+    (void)provider;
+    parameter = OSSL_PARAM_locate(parameters, OSSL_PROV_PARAM_NAME);
+    if (parameter != NULL &&
+        !OSSL_PARAM_set_utf8_ptr(parameter, "Autobricks KpqC"))
+        return 0;
+    parameter = OSSL_PARAM_locate(parameters, OSSL_PROV_PARAM_VERSION);
+    if (parameter != NULL && !OSSL_PARAM_set_utf8_ptr(parameter, "1.0.1"))
+        return 0;
+    parameter = OSSL_PARAM_locate(parameters, OSSL_PROV_PARAM_STATUS);
+    return parameter == NULL || OSSL_PARAM_set_int(parameter, 1);
+}
+
+static void teardown(void *provider) { free(provider); }
+
+static const OSSL_DISPATCH provider_functions[] = {
+    { OSSL_FUNC_PROVIDER_TEARDOWN, (void (*)(void))teardown },
+    { OSSL_FUNC_PROVIDER_GETTABLE_PARAMS, (void (*)(void))gettable_params },
+    { OSSL_FUNC_PROVIDER_GET_PARAMS, (void (*)(void))get_params },
+    { OSSL_FUNC_PROVIDER_QUERY_OPERATION, (void (*)(void))query },
+    { 0, NULL }
+};
+
+int kpqc_provider_init(const OSSL_CORE_HANDLE *handle,
+                       const OSSL_DISPATCH *input,
+                       const OSSL_DISPATCH **output, void **provider)
+{
+    struct provider_context *context = calloc(1, sizeof(*context));
+    if (context == NULL)
+        return 0;
+    context->handle = handle;
+    for (; input->function_id != 0; input++) {
+        if (input->function_id == OSSL_FUNC_GET_ENTROPY)
+            context->get_entropy = OSSL_FUNC_get_entropy(input);
+        else if (input->function_id == OSSL_FUNC_CLEANUP_ENTROPY)
+            context->cleanup_entropy = OSSL_FUNC_cleanup_entropy(input);
+    }
+    if (context->get_entropy == NULL || context->cleanup_entropy == NULL) {
+        free(context);
+        return 0;
+    }
+    *provider = context;
+    *output = provider_functions;
+    return 1;
+}
