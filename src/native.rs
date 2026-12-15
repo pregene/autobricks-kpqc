@@ -484,19 +484,25 @@ mod tests {
 
     #[test]
     fn signature_profiles_sign_verify_and_reject_tampering() {
+        println!("[UNIT][START] signature adapters: sign, verify, tamper rejection");
         for profile in [SignatureProfile::Aimer256s, SignatureProfile::Haetae5] {
+            println!("[UNIT][CASE] signature profile={profile:?}");
             let mut random = entropy();
             let key = SignatureKeyPair::generate(profile, &mut random).unwrap();
             let message = b"Autobricks KpqC\0message";
             let signature = key.sign(message, &mut random).unwrap();
             assert!(key.verify(message, &signature));
             assert!(!key.verify(b"Autobricks KpqC\0tampered", &signature));
+            println!("[UNIT][PASS] signature profile={profile:?}");
         }
+        println!("[UNIT][PASS] signature adapters");
     }
 
     #[test]
     fn kem_profiles_agree_and_reject_bad_lengths() {
+        println!("[UNIT][START] KEM adapters: agreement and invalid length");
         for profile in [KemProfile::NtruPlus1152, KemProfile::SmaugT5] {
+            println!("[UNIT][CASE] KEM profile={profile:?}");
             let mut random = entropy();
             let key = KemKeyPair::generate(profile, &mut random).unwrap();
             let (ciphertext, sender_secret) = key.encapsulate(&mut random).unwrap();
@@ -506,13 +512,17 @@ mod tests {
                 key.decapsulate(&ciphertext[..ciphertext.len() - 1]),
                 Err(NativeError::InvalidInput)
             );
+            println!("[UNIT][PASS] KEM profile={profile:?}");
         }
+        println!("[UNIT][PASS] KEM adapters");
     }
 
     #[test]
     fn entropy_failure_is_propagated() {
+        println!("[UNIT][START] entropy failure propagation");
         let mut failing = |_output: &mut [u8]| Err(EntropyError);
         assert!(SignatureKeyPair::generate(SignatureProfile::Haetae5, &mut failing).is_err());
         assert!(KemKeyPair::generate(KemProfile::SmaugT5, &mut failing).is_err());
+        println!("[UNIT][PASS] entropy failure propagation");
     }
 }

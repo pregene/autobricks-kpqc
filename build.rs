@@ -61,6 +61,7 @@ fn base_build(prefix: &str) -> cc::Build {
         .flag_if_supported("-fPIC")
         .flag_if_supported("-fvisibility=hidden")
         .warnings(true)
+        .warnings_into_errors(true)
         .include("src/native");
     for symbol in FIPS202_SYMBOLS {
         build.define(symbol, Some(format!("kpqc_{prefix}_{symbol}").as_str()));
@@ -361,6 +362,7 @@ fn build_provider() {
     cc::Build::new()
         .std("c11")
         .warnings(true)
+        .warnings_into_errors(true)
         .include("src/native")
         .include(include_directory)
         .file("src/native/compat.c")

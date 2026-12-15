@@ -16,8 +16,8 @@
 #define load16_littleendian SMAUGT_NAMESPACE(load16_littleendian)
 static void load16_littleendian(uint16_t *out, size_t outlen,
                                 const uint8_t *in) {
-    int pos = 0;
-    for (int i = 0; i < outlen; ++i) {
+    size_t pos = 0;
+    for (size_t i = 0; i < outlen; ++i) {
         out[i] = ((uint16_t)(in[pos])) | ((uint16_t)(in[pos + 1]) << 8);
         pos += 2;
     }

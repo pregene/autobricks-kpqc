@@ -29,7 +29,7 @@
       "license_files": ["license/HAETAE-LICENSE.txt"],
       "enabled_profiles": ["HAETAE-2", "HAETAE-3", "HAETAE-5"],
       "vector_path": "vendor/haetae/kat",
-      "local_patches": [],
+      "local_patches": ["Remove an unused verifier variable so all enabled profiles compile warning-free."],
       "status": "adopted"
     },
     {
@@ -58,7 +58,7 @@
       "license_files": ["license/SMAUG-T-LICENSE.txt"],
       "enabled_profiles": ["SMAUG-T-1", "SMAUG-T-3", "SMAUG-T-5", "SMAUG-T-T"],
       "vector_path": "vendor/smaug-t/kat",
-      "local_patches": [],
+      "local_patches": ["Use size_t loop indices and match pack/unpack definitions to their pointer declarations so all enabled profiles compile warning-free."],
       "status": "adopted"
     }
   ]

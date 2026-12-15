@@ -504,7 +504,6 @@ int crypto_sign_verify_internal(const uint8_t *sig, size_t siglen,
 int crypto_sign_verify(const uint8_t *sig, size_t siglen, const uint8_t *m,
                        size_t mlen, const uint8_t *ctx, size_t ctxlen,
                        const uint8_t *vk) {
-  size_t i;
   uint8_t pre[257];
 
   if (ctxlen > 255)

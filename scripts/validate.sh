@@ -38,9 +38,37 @@ case "$openssl_version" in
 esac
 
 cd "$project_dir"
+echo "============================================================"
+echo "TEST CATEGORY: UNIT TESTS"
 echo "TC-002 native adapters and entropy failure"
-OPENSSL_DIR="$openssl_prefix" cargo test
+echo "============================================================"
+
+run_unit_test()
+{
+    test_name=$1
+    purpose=$2
+    echo "[UNIT][START] $test_name"
+    echo "[UNIT][PURPOSE] $purpose"
+    OPENSSL_DIR="$openssl_prefix" cargo test "$test_name" -- \
+        --exact --nocapture --test-threads=1
+    echo "[UNIT][RESULT] PASS $test_name"
+}
+
+run_unit_test \
+    native::tests::signature_profiles_sign_verify_and_reject_tampering \
+    "signature generation, verification and tamper rejection"
+run_unit_test \
+    native::tests::kem_profiles_agree_and_reject_bad_lengths \
+    "KEM shared-secret agreement and malformed-length rejection"
+run_unit_test \
+    native::tests::entropy_failure_is_propagated \
+    "entropy failure propagation without partial success"
+echo "[UNIT][CATEGORY RESULT] PASS tests=3 failed=0"
+
+echo "============================================================"
+echo "TEST CATEGORY: PROVIDER BUILD AND DISCOVERY"
 echo "TC-003 provider build, loading and discovery"
+echo "============================================================"
 OPENSSL_DIR="$openssl_prefix" cargo build --release
 
 mkdir -p bin/providers
@@ -50,6 +78,8 @@ cp bin/cargo/release/libautobricks_kpqc.so \
 cc -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror \
     -I"$openssl_prefix/include" benchmark/bm_kpqc.c \
     -L"$openssl_prefix/lib" -lcrypto -ldl -pthread -o bin/bm-kpqc
+
+scripts/panic-gate.sh --openssl-prefix "$openssl_prefix"
 
 LD_LIBRARY_PATH="$openssl_prefix/lib" bin/bm-kpqc --version
 LD_LIBRARY_PATH="$openssl_prefix/lib" bin/bm-kpqc --help >/dev/null
@@ -89,7 +119,10 @@ if LD_LIBRARY_PATH="$openssl_prefix/lib" \
     exit 1
 fi
 
+echo "============================================================"
+echo "TEST CATEGORY: CLI FAILURE PATHS"
 echo "TC-010 provider and CLI failure paths"
+echo "============================================================"
 for invalid_arguments in \
     "--samples 1" \
     "--provider-path $project_dir/bin/providers --samples 0" \
@@ -102,6 +135,9 @@ do
     fi
 done
 
-echo "TC-004 through TC-009 and TC-011 EVP functional and timing smoke test"
+echo "============================================================"
+echo "TEST CATEGORY: EVP FUNCTIONAL AND TIMING"
+echo "TC-004 through TC-009 and TC-011"
+echo "============================================================"
 LD_LIBRARY_PATH="$openssl_prefix/lib" \
     bin/bm-kpqc --provider-path "$project_dir/bin/providers" --samples 3

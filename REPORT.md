@@ -8,7 +8,7 @@ operation summaries and 16 functional-result records.
 
 - Test date: 2026-12-15 (Asia/Seoul)
 - Product: Autobricks KpqC 1.0.1
-- Test specification: `TESTCASE.md` TC-001 through TC-011
+- Test specification: `TESTCASE.md` TC-001 through TC-012
 - Benchmark result marker: `result=PASS`
 
 ## Environment
@@ -54,6 +54,7 @@ LD_LIBRARY_PATH="$OPENSSL_PREFIX/lib" \
 | Invalid ciphertext-length rejection | 7 | PASS |
 | Native malformed-input and entropy-failure tests | 4 baseline adapters | PASS |
 | Missing-provider and CLI help/version paths | applicable paths | PASS |
+| Panic gate PG-001 through PG-005 | release runtime boundary | PASS |
 
 For modified KEM ciphertext, both permitted secure outcomes are accepted: an
 explicit decapsulation failure, or successful implicit rejection producing a
@@ -113,7 +114,8 @@ Each timing cell is `min / median / mean / p95 / max` in microseconds.
   profiles; count checks found no missing profile.
 - `cargo test`, shell syntax validation, JSON parsing and `git diff --check`
   passed.
-- Upstream compiler warnings from HAETAE and SMAUG-T remain visible during the
-  build. They are not suppressed and did not cause a functional-test failure.
+- HAETAE and SMAUG-T warning causes were corrected as recorded local patches.
+  Native C compilation treats warnings as errors, and the final validation log
+  contains no compiler warning.
 - Results describe this test environment and are not a cross-machine hardware
   comparison.

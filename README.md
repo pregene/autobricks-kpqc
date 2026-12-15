@@ -232,6 +232,12 @@ LD_LIBRARY_PATH="$OPENSSL_PREFIX/lib" \
 Run `scripts/validate.sh --openssl-prefix "$OPENSSL_PREFIX"` first when the
 benchmark executable has not yet been built.
 
+The runner prints each test category before execution. Unit tests print their
+purpose, individual profile cases and PASS result. The release build treats C
+warnings as errors and is followed by `scripts/panic-gate.sh`, which verifies
+the panic policy, production panic-source audit, executable banners, controlled
+failure statuses and an all-profile runtime smoke test.
+
 ### Use from an EVP application
 
 An application creates its own OpenSSL library context, sets the provider

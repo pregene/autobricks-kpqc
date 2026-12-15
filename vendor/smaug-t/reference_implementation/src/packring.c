@@ -15,7 +15,7 @@
  * Arguments:   - uint8_t bytes[SMAUGT_CTPOLY2_BYTES]: pointer to output bytes
  *              - const poly *data: pointer to input polynomial in Rp'
  **************************************************/
-void pack_R2_3(uint8_t bytes[SMAUGT_CTPOLY2_BYTES], const poly *data) {
+void pack_R2_3(uint8_t *bytes, const poly *data) {
     memset(bytes, 0, sizeof(uint8_t) * SMAUGT_CTPOLY2_BYTES);
     size_t bytes_idx = 0;
     size_t i;
@@ -43,7 +43,7 @@ void pack_R2_3(uint8_t bytes[SMAUGT_CTPOLY2_BYTES], const poly *data) {
  *              - const uint8_t bytes[SMAUGT_CTPOLY2_BYTES]: pointer to input
  *              bytes
  **************************************************/
-void unpack_R2_3(poly *data, const uint8_t bytes[SMAUGT_CTPOLY2_BYTES]) {
+void unpack_R2_3(poly *data, const uint8_t *bytes) {
     memset(data, 0, sizeof(int16_t) * SMAUGT_N);
     size_t bytes_idx = 0;
     size_t i;
@@ -69,7 +69,7 @@ void unpack_R2_3(poly *data, const uint8_t bytes[SMAUGT_CTPOLY2_BYTES]) {
  * Arguments:   - uint8_t bytes[SMAUGT_CTPOLY2_BYTES]: pointer to output bytes
  *              - const poly *data: pointer to input polynomial in Rp'
  **************************************************/
-void pack_R2_4(uint8_t bytes[SMAUGT_CTPOLY2_BYTES], const poly *data) {
+void pack_R2_4(uint8_t *bytes, const poly *data) {
     memset(bytes, 0, sizeof(uint8_t) * SMAUGT_CTPOLY2_BYTES);
     size_t bytes_idx = 0;
     for (size_t data_idx = 0; data_idx < SMAUGT_N; data_idx += 2) {
@@ -89,7 +89,7 @@ void pack_R2_4(uint8_t bytes[SMAUGT_CTPOLY2_BYTES], const poly *data) {
  *              - const uint8_t bytes[SMAUGT_CTPOLY2_BYTES]: pointer to input
  *              bytes
  **************************************************/
-void unpack_R2_4(poly *data, const uint8_t bytes[SMAUGT_CTPOLY2_BYTES]) {
+void unpack_R2_4(poly *data, const uint8_t *bytes) {
     memset(data, 0, sizeof(int16_t) * SMAUGT_N);
     size_t bytes_idx = 0;
     for (size_t data_idx = 0; data_idx < SMAUGT_N; data_idx += 2) {
@@ -108,7 +108,7 @@ void unpack_R2_4(poly *data, const uint8_t bytes[SMAUGT_CTPOLY2_BYTES]) {
  * Arguments:   - uint8_t bytes[SMAUGT_CTPOLY2_BYTES]: pointer to output bytes
  *              - const poly *data: pointer to input polynomial in Rp'
  **************************************************/
-void pack_R2_5(uint8_t bytes[SMAUGT_CTPOLY2_BYTES], const poly *data) {
+void pack_R2_5(uint8_t *bytes, const poly *data) {
     memset(bytes, 0, sizeof(uint8_t) * SMAUGT_CTPOLY2_BYTES);
     size_t bytes_idx = 0;
     size_t i;
@@ -138,7 +138,7 @@ void pack_R2_5(uint8_t bytes[SMAUGT_CTPOLY2_BYTES], const poly *data) {
  *              - const uint8_t bytes[SMAUGT_CTPOLY2_BYTES]: pointer to input
  *              bytes
  **************************************************/
-void unpack_R2_5(poly *data, const uint8_t bytes[SMAUGT_CTPOLY2_BYTES]) {
+void unpack_R2_5(poly *data, const uint8_t *bytes) {
     memset(data, 0, sizeof(int16_t) * SMAUGT_N);
     size_t bytes_idx = 0;
     size_t i;
@@ -170,7 +170,7 @@ void unpack_R2_5(poly *data, const uint8_t bytes[SMAUGT_CTPOLY2_BYTES]) {
  * Arguments:   - uint8_t bytes[SMAUGT_CTPOLY2_BYTES]: pointer to output bytes
  *              - const poly *data: pointer to input polynomial in Rp'
  **************************************************/
-void pack_R2_7(uint8_t bytes[SMAUGT_CTPOLY2_BYTES], const poly *data) {
+void pack_R2_7(uint8_t *bytes, const poly *data) {
     memset(bytes, 0, sizeof(uint8_t) * SMAUGT_CTPOLY2_BYTES);
     size_t bytes_idx = 0;
     size_t i;
@@ -200,7 +200,7 @@ void pack_R2_7(uint8_t bytes[SMAUGT_CTPOLY2_BYTES], const poly *data) {
  * Arguments:   - poly *data: pointer to output polynomial in Rp'
  *              - const bytes[SMAUGT_CTPOLY2_BYTES]: pointer to input bytes
  **************************************************/
-void unpack_R2_7(poly *data, const uint8_t bytes[SMAUGT_CTPOLY2_BYTES]) {
+void unpack_R2_7(poly *data, const uint8_t *bytes) {
     memset(data, 0, sizeof(int16_t) * SMAUGT_N);
     size_t bytes_idx = 0;
     size_t i;
@@ -238,7 +238,7 @@ void unpack_R2_7(poly *data, const uint8_t bytes[SMAUGT_CTPOLY2_BYTES]) {
  * Arguments:   - uint8_t bytes[SMAUGT_CTPOLY1_BYTES]: pointer to output bytes
  *              - const poly *data: pointer to input polynomial in Rp
  **************************************************/
-void pack_R2_8(uint8_t bytes[SMAUGT_CTPOLY1_BYTES], const poly *data) {
+void pack_R2_8(uint8_t *bytes, const poly *data) {
     memset(bytes, 0, sizeof(uint8_t) * SMAUGT_CTPOLY1_BYTES);
     size_t i;
     for (i = 0; i < SMAUGT_N; ++i)
@@ -255,7 +255,7 @@ void pack_R2_8(uint8_t bytes[SMAUGT_CTPOLY1_BYTES], const poly *data) {
  *              - const uint8_t bytes[SMAUGT_CTPOLY1_BYTES]: pointer to input
  *              bytes
  **************************************************/
-void unpack_R2_8(poly *data, const uint8_t bytes[SMAUGT_CTPOLY1_BYTES]) {
+void unpack_R2_8(poly *data, const uint8_t *bytes) {
     memset(data, 0, sizeof(int16_t) * SMAUGT_N);
     size_t i;
     for (i = 0; i < SMAUGT_N; ++i)
@@ -271,7 +271,7 @@ void unpack_R2_8(poly *data, const uint8_t bytes[SMAUGT_CTPOLY1_BYTES]) {
  * Arguments:   - uint8_t bytes[SMAUGT_CTPOLY1_BYTES]: pointer to output bytes
  *              - const poly *data: pointer to input polynomial in Rp
  **************************************************/
-void pack_R2_9(uint8_t bytes[SMAUGT_CTPOLY1_BYTES], const poly *data) {
+void pack_R2_9(uint8_t *bytes, const poly *data) {
     memset(bytes, 0, sizeof(uint8_t) * SMAUGT_CTPOLY2_BYTES);
     size_t bytes_idx = 0;
     size_t i;
@@ -307,7 +307,7 @@ void pack_R2_9(uint8_t bytes[SMAUGT_CTPOLY1_BYTES], const poly *data) {
  *              - const uint8_t bytes[SMAUGT_CTPOLY1_BYTES]: pointer to input
  *              bytes
  **************************************************/
-void unpack_R2_9(poly *data, const uint8_t bytes[SMAUGT_CTPOLY1_BYTES]) {
+void unpack_R2_9(poly *data, const uint8_t *bytes) {
     memset(data, 0, sizeof(int16_t) * SMAUGT_N);
     size_t bytes_idx = 0;
     size_t i;
@@ -351,7 +351,7 @@ void unpack_R2_9(poly *data, const uint8_t bytes[SMAUGT_CTPOLY1_BYTES]) {
  * Arguments:   - uint8_t bytes[SMAUGT_PKPOLY_BYTES]: pointer to output bytes
  *              - const poly *data: pointer to input polynomial in Rq
  **************************************************/
-void pack_R2_10(uint8_t bytes[SMAUGT_PKPOLY_BYTES], const poly *data) {
+void pack_R2_10(uint8_t *bytes, const poly *data) {
     memset(bytes, 0, sizeof(uint8_t) * SMAUGT_PKPOLY_BYTES);
     size_t bytes_idx = 0;
     size_t i;
@@ -380,7 +380,7 @@ void pack_R2_10(uint8_t bytes[SMAUGT_PKPOLY_BYTES], const poly *data) {
  *              - const uint8_t bytes[SMAUGT_PKPOLY_BYTES]: pointer to input
  *              bytes
  **************************************************/
-void unpack_R2_10(poly *data, const uint8_t bytes[SMAUGT_PKPOLY_BYTES]) {
+void unpack_R2_10(poly *data, const uint8_t *bytes) {
     memset(data, 0, sizeof(int16_t) * SMAUGT_N);
     size_t bytes_idx = 0;
     size_t i;
@@ -412,7 +412,7 @@ void unpack_R2_10(poly *data, const uint8_t bytes[SMAUGT_PKPOLY_BYTES]) {
  * Arguments:   - uint8_t bytes[SMAUGT_PKPOLY_BYTES]: pointer to output bytes
  *              - const poly *data: pointer to input polynomial in Rq
  **************************************************/
-void pack_R2_11(uint8_t bytes[SMAUGT_PKPOLY_BYTES], const poly *data) {
+void pack_R2_11(uint8_t *bytes, const poly *data) {
     memset(bytes, 0, sizeof(uint8_t) * SMAUGT_PKPOLY_BYTES);
     size_t bytes_idx = 0;
     size_t i;
@@ -458,7 +458,7 @@ void pack_R2_11(uint8_t bytes[SMAUGT_PKPOLY_BYTES], const poly *data) {
  *              - const uint8_t bytes[SMAUGT_PKPOLY_BYTES]: pointer to input
  *              bytes
  **************************************************/
-void unpack_R2_11(poly *data, const uint8_t bytes[SMAUGT_PKPOLY_BYTES]) {
+void unpack_R2_11(poly *data, const uint8_t *bytes) {
     memset(data, 0, sizeof(int16_t) * SMAUGT_N);
     size_t bytes_idx = 0;
     size_t i;

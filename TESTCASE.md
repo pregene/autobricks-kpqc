@@ -120,7 +120,20 @@ run is incomplete when any listed profile is skipped.
   into a single family-wide average.
 - Evidence: benchmark summary records and the analysis in `REPORT.md`.
 
+## TC-012 — Panic gate
+
+- Objective: prevent an uncontrolled Rust panic, process abort or signal exit
+  from crossing the distributed executable or provider boundary.
+- Procedure: verify the release panic strategy; audit production Rust for
+  direct panic, unwrap, expect, todo and unimplemented calls; compare the exact
+  distributed binary version and help banners; exercise invalid arguments and
+  an absent provider with defined exit statuses; and execute all 16 profiles.
+- Expected result: production source contains no direct panic path, invalid
+  input terminates with its defined status, and every profile completes without
+  SIGABRT or another signal termination.
+- Evidence: `scripts/panic-gate.sh` PG-001 through PG-005 output.
+
 ## Completion rule
 
-The final result is `PASS` only when TC-001 through TC-011 pass and every
+The final result is `PASS` only when TC-001 through TC-012 pass and every
 applicable profile is present. Build success alone is not functional proof.
