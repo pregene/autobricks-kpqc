@@ -19,12 +19,15 @@ The repository contains a Rust `cdylib` provider, pinned portable C reference
 implementations, an OpenSSL EVP benchmark and validation cases. The provider
 exposes every upstream parameter set: AIMer 128f/128s/192f/192s/256f/256s,
 HAETAE 2/3/5, NTRU+ 768/864/1152 and SMAUG-T 1/3/5/T.
-They have completed key generation and direct EVP signature or KEM functional
-tests on Linux x86-64 with OpenSSL 3.5.10.
+All 16 profiles passed key generation, raw public-key exchange and direct EVP
+tests on Linux x86-64 with OpenSSL 3.5.10 and 3.6.5. The
+[1.0.3 integration results](#version-103-integration-results) cover X.509
+certificate creation, RSA-OAEP encryption and signed, encrypted messages
+between two local processes.
 
-This is not a released package. Public-only key import and export, complete
-upstream KAT automation, concurrency testing, sanitizer evidence and package
-installation verification remain required before release.
+This is not a released package. Allocation-failure injection, shared-key
+thread-race coverage and package installation verification remain required
+before release.
 
 The initial implementation target is Linux x86-64 with OpenSSL 3.5 or later
 in the OpenSSL 3.x series. Support for another operating system,
@@ -173,7 +176,7 @@ production approval.
 - Linux x86-64;
 - Rust 1.85 or later;
 - a C11 compiler; and
-- an OpenSSL 3.5 installation containing headers and shared libraries.
+- an OpenSSL 3.5.x or 3.6.x installation containing headers and shared libraries.
 
 The OpenSSL headers used for compilation and the OpenSSL runtime library must
 belong to the same installation. Set `OPENSSL_PREFIX` to that installation
@@ -284,10 +287,11 @@ be checked and all EVP, key and provider objects must be released. The complete
 checked call sequences are implemented in
 [`benchmark/bm_kpqc.c`](benchmark/bm_kpqc.c).
 
-Current keys are ephemeral provider-owned objects. This version does not
-provide key encoding, persistent key files, certificate integration or TLS
-negotiation, so `openssl genpkey`, certificate commands and TLS commands are
-not supported usage paths for these algorithms.
+Current KpqC keys are ephemeral provider-owned objects. The KpqC algorithms do
+not yet provide ASN.1/OID encoding, persistent private-key files, KpqC X.509
+certificates or TLS negotiation. The RSA/X.509 case in
+`scripts/identity-integration.sh` is explicitly an interoperability test using
+OpenSSL's default provider; it does not represent a KpqC certificate.
 
 ### Installed module configuration
 
@@ -346,9 +350,9 @@ identifiers. Executable test and validation runners belong under `scripts/`.
 Intermediate development binaries belong under `bin/`; only completed
 distribution packages belong under `build/`.
 
-The complete current acceptance matrix is in [TESTCASE.md](TESTCASE.md), and
-the verified environment, 1,000-sample results and bottleneck analysis are in
-[REPORT.md](REPORT.md).
+[TESTCASE.md](TESTCASE.md) lists the acceptance criteria. [REPORT.md](REPORT.md)
+records the test environment, open cases and the 1.0.1 performance baseline
+of 1,000 samples per profile.
 
 Compilation or provider discovery alone is not functional proof. A supported
 combination requires direct signing and verification or encapsulation and
@@ -356,11 +360,12 @@ decapsulation through EVP, as applicable.
 
 ### Development validation
 
-The validation runner requires a separately installed OpenSSL 3.5 prefix. It
-does not select a machine-specific path automatically.
+From the repository root, set `OPENSSL_PREFIX` to the selected OpenSSL 3.5.x
+or 3.6.x installation. The runner detects `lib64` or `lib` and accepts
+`--openssl-libdir` to override the library directory.
 
 ```bash
-scripts/validate.sh --openssl-prefix <openssl-3.5-prefix>
+scripts/validate.sh --openssl-prefix "$OPENSSL_PREFIX"
 ```
 
 The runner builds intermediate artifacts under `bin/`, writes the provider to
@@ -370,9 +375,87 @@ algorithm families across all 16 enabled profiles. Run a longer benchmark with
 the matching OpenSSL runtime library:
 
 ```bash
-LD_LIBRARY_PATH=<openssl-3.5-prefix>/lib \
+LD_LIBRARY_PATH=<openssl-libdir> \
     bin/bm-kpqc --provider-path ./bin/providers --samples 1000
 ```
+
+Reference vectors are checked with `scripts/kat.sh`; sanitizer coverage is
+run separately with `scripts/sanitize.sh --openssl-prefix <prefix>
+--openssl-libdir <libdir>`. These test controls are not compiled into the
+release provider.
+
+## Version 1.0.3 integration results
+
+On 2026-12-16, both Linux x86-64 validation runs ended with `result=PASS`.
+Each run used the same OpenSSL version for both processes.
+
+| Case | Observed result | OpenSSL 3.5.10 | OpenSSL 3.6.5 |
+| --- | --- | --- | --- |
+| TC-027 · X.509 | The self-signed certificate verified against the test trust anchor. Its public key matched the generated RSA public key. | PASS | PASS |
+| TC-026 · RSA-3072 OAEP/SHA-256 | The matching private key recovered the exact message. An unrelated private key failed to decrypt it. | PASS | PASS |
+| TC-025 · Signed AES-256-GCM messages | All seven KEM profiles passed signature verification, plaintext comparison and rejection of a modified tag. | PASS 7/7 | PASS 7/7 |
+
+Both runs also passed 16 known-answer profiles with zero mismatches, three
+Rust unit tests, the panic gate, nine separate signature profiles and
+concurrency tests with up to 32 workers. The [test report](REPORT.md#version-103-secure-communication-evidence)
+tracks these integration results separately from release readiness.
+
+### Certificate creation and RSA key exchange coverage
+
+[The identity test](scripts/identity-integration.sh) uses OpenSSL's default
+provider. Run it independently with the same installation prefix as above.
+
+```bash
+scripts/identity-integration.sh --openssl-prefix "$OPENSSL_PREFIX"
+```
+
+1. Generate an RSA-3072 private key, derive its public key and check the
+   public key. The script removes the temporary key files on exit.
+2. Create a one-day self-signed X.509 CA certificate using SHA-256. Supply
+   that same certificate as the trust anchor to `openssl verify`, then
+   compare its extracted public key with the derived public key.
+3. Encrypt a fixed test message with the public key using RSA-OAEP with
+   SHA-256. Decrypt it with the matching private key, compare the bytes and
+   repeat with an unrelated private key to check rejection.
+
+TC-026 exercises the RSA encryption and decryption operations directly.
+It does not transport a session key or negotiate TLS. TC-027 covers a single
+explicitly trusted RSA certificate. It does not exercise a CA-issued leaf
+chain or KpqC certificate encoding.
+
+### Encrypted message exchange between processes
+
+The [process test](src/test/process_kpqc.c) runs as part of
+[`scripts/validate.sh`](scripts/validate.sh). Each process loads its own
+provider and retains its private key. The two processes communicate over
+local pipes.
+
+```mermaid
+sequenceDiagram
+    participant S as Sender
+    participant R as Recipient
+    R->>R: Generate an NTRU+ or SMAUG-T key pair
+    R->>S: KEM public key
+    S->>S: Encapsulate a shared secret and derive the AES key
+    S->>S: Encrypt the message with AES-256-GCM
+    S->>S: Generate an AIMer key pair and sign the transcript digest
+    S->>R: KEM ciphertext, encrypted message, IV, tag, signing public key and signature
+    R->>R: Verify the signature and decapsulate the secret
+    R->>R: Derive the AES key, authenticate and decrypt
+    R->>R: Compare plaintext and retry with a modified tag
+```
+
+The sender signs the SHA-256 digest of the KEM ciphertext, encrypted
+message, 12-byte IV and 16-byte tag, in that order. The recipient checks
+the signature using the public key supplied with the message. This verifies
+the signature under that key. The test has no independent binding between
+the key and a trusted sender identity.
+
+| Recipient KEM profiles | Sender signature profile |
+| --- | --- |
+| NTRUplus-768, SMAUG-T-1, SMAUG-T-T | AIMer-128f |
+| NTRUplus-864, SMAUG-T-3 | AIMer-192f |
+| NTRUplus-1152, SMAUG-T-5 | AIMer-256f |
 
 ## Runtime and packaging conventions
 

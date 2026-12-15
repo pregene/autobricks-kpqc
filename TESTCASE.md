@@ -1,7 +1,7 @@
 # Autobricks KpqC Test Cases
 
 This document defines the complete functional and performance test scope for
-Autobricks KpqC 1.0.1. Test evidence and measured results are recorded in
+Autobricks KpqC 1.0.2. Test evidence and measured results are recorded in
 `REPORT.md`.
 
 ## Profile matrix
@@ -133,7 +133,35 @@ run is incomplete when any listed profile is skipped.
   SIGABRT or another signal termination.
 - Evidence: `scripts/panic-gate.sh` PG-001 through PG-005 output.
 
+## Version 1.0.2 acceptance cases
+
+Each procedure applies to all compatible profiles and records the selected
+OpenSSL header/runtime pair, commit and evidence log.
+
+| ID | Objective and procedure | Expected result and evidence |
+| --- | --- | --- |
+| TC-013 | Build with OpenSSL 3.5 and 3.6; verify version, exact algorithm names, and adapter/header incremental rebuilds. | Both runtimes report 1.0.2 and all 16 names; rebuild evidence is retained. |
+| TC-014 | Reconcile the four manifest records, licenses, archive hashes and local patch files. | Every imported source and patch is attributable; manifest/patch check output is evidence. |
+| TC-015 | Regenerate the pinned KAT response files for all profiles with `scripts/kat.sh`. | Sixteen profiles match byte-for-byte with zero omissions or mismatches. |
+| TC-016 | Export, import and re-export raw public bytes for every profile. | Re-export is byte-identical; benchmark `public_exchange=PASS` is evidence. |
+| TC-017 | Request private/keypair transfer and attempt private operations with public-only keys. | Transfer, signing and decapsulation fail without private output. |
+| TC-018 | Submit missing, duplicate, wrong-type/length and wrong-profile key input. | Invalid input is rejected without changing a valid key. |
+| TC-019 | Exchange signature public keys between exec-created processes for every 3.5/3.6 direction. | Nine profiles verify valid data and reject altered data and unrelated keys. |
+| TC-020 | Exchange KEM public keys between exec-created processes for every version direction. | Seven profiles agree; malformed/altered ciphertext follows the recorded rejection rule. |
+| TC-021 | Inject entropy and allocation failures with bounded execution, then retry healthy operations. | No partial secret or hang; subsequent operations succeed. |
+| TC-022 | Run 2, 4, 8, 16 and 32 independent workers across all profiles. | No corruption, hang or unexpected failure; worker output is evidence. |
+| TC-023 | Run C adapters, dispatcher and vendored code with ASan and UBSan. | No unresolved sanitizer finding; unavailable race coverage is recorded separately. |
+| TC-024 | Run 1,000 benchmark samples for every profile on each recorded runtime. | Per run: 16,000 sample rows, 48 summaries and 16 functional results. |
+
+## Version 1.0.3 secure communication cases
+
+| ID | Objective and procedure | Expected result and evidence |
+| --- | --- | --- |
+| TC-025 | Issue recipient KEM and sender signature key pairs, exchange only public keys between independent processes, derive a per-message key and send an authenticated AES-256-GCM ciphertext. | All seven KEM profiles decrypt the exact binary message; altered GCM tags fail; every transcript has a valid KpqC signature. |
+| TC-026 | Issue an RSA-3072 private key and derived public key with the OpenSSL default provider, encrypt with RSA-OAEP SHA-256 and decrypt with the private key. | Plaintext matches byte-for-byte and an unrelated private key is rejected. |
+| TC-027 | Create a one-day self-signed X.509 CA test certificate from the RSA key, verify it and compare its public key with the issued public key. | Certificate verification and public-key comparison pass. This is not a KpqC certificate. |
+
 ## Completion rule
 
-The final result is `PASS` only when TC-001 through TC-012 pass and every
+The final result is `PASS` only when TC-001 through TC-027 pass and every
 applicable profile is present. Build success alone is not functional proof.

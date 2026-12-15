@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::Path;
 use std::{env, path::PathBuf};
 
@@ -74,6 +75,18 @@ fn add_files(build: &mut cc::Build, root: &str, files: &[&str]) {
         let path = Path::new(root).join(file);
         println!("cargo:rerun-if-changed={}", path.display());
         build.file(path);
+    }
+}
+
+fn emit_rerun_tree(path: &Path) {
+    println!("cargo:rerun-if-changed={}", path.display());
+    if !path.is_dir() {
+        return;
+    }
+    let entries = fs::read_dir(path).expect("tracked source directory must be readable");
+    for entry in entries {
+        let entry = entry.expect("tracked source entry must be readable");
+        emit_rerun_tree(&entry.path());
     }
 }
 
@@ -355,7 +368,15 @@ fn build_provider() {
         .map(PathBuf::from)
         .expect("OPENSSL_DIR must identify an OpenSSL 3.5 installation");
     let include_directory = openssl_directory.join("include");
-    let library_directory = openssl_directory.join("lib");
+    let library_directory = env::var_os("OPENSSL_LIBDIR")
+        .map(PathBuf::from)
+        .or_else(|| {
+            let lib64 = openssl_directory.join("lib64");
+            lib64.join("libcrypto.so").is_file().then_some(lib64)
+        })
+        .unwrap_or_else(|| openssl_directory.join("lib"));
+    let package_version =
+        env::var("CARGO_PKG_VERSION").expect("Cargo must provide CARGO_PKG_VERSION");
     if !include_directory.join("openssl/core_dispatch.h").is_file() {
         panic!("OPENSSL_DIR does not contain OpenSSL provider headers");
     }
@@ -365,6 +386,7 @@ fn build_provider() {
         .warnings_into_errors(true)
         .include("src/native")
         .include(include_directory)
+        .define("AUTOBRICKS_KPQC_VERSION", Some(package_version.as_str()))
         .file("src/native/compat.c")
         .file("src/provider/provider.c")
         .compile("kpqc_provider");
@@ -374,12 +396,15 @@ fn build_provider() {
     );
     println!("cargo:rustc-link-lib=dylib=crypto");
     println!("cargo:rerun-if-env-changed=OPENSSL_DIR");
+    println!("cargo:rerun-if-env-changed=OPENSSL_LIBDIR");
     println!("cargo:rerun-if-changed=src/provider/provider.c");
     println!("cargo:rerun-if-changed=src/native/native.h");
 }
 
 fn main() {
-    println!("cargo:rerun-if-changed=src/native/entropy_bridge.h");
+    emit_rerun_tree(Path::new("src/native"));
+    emit_rerun_tree(Path::new("src/provider"));
+    emit_rerun_tree(Path::new("vendor"));
     /* Emit the provider archive first so its references pull the following
      * profile archives with a single left-to-right static link pass. */
     build_provider();

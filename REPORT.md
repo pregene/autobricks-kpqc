@@ -2,14 +2,45 @@
 
 ## Result
 
-**PASS** — all 16 enabled profiles completed functional validation and 1,000
-measured samples per profile. The final run produced 16,000 sample records, 48
-operation summaries and 16 functional-result records.
+**DEVELOPMENT CANDIDATE — OPEN.** Version 1.0.3 adds signed KpqC KEM plus
+AES-256-GCM message exchange and RSA/X.509 integration tests. The prior 1.0.1
+1,000-sample result remains below as a performance baseline. A new 1.0.2
+1,000-sample run, complete invalid-import/fault-injection coverage, shared-key
+race coverage and final sanitizer rerun are not yet recorded, so the candidate
+must not be reported as a complete PASS.
 
-- Test date: 2026-12-15 (Asia/Seoul)
-- Product: Autobricks KpqC 1.0.1
-- Test specification: `TESTCASE.md` TC-001 through TC-012
-- Benchmark result marker: `result=PASS`
+- Test dates: 2026-12-15 through 2026-12-16 (Asia/Seoul)
+- Product under test: Autobricks KpqC 1.0.3
+- Baseline commit: `49091b96f5c57725fcee6db8021c305401bd0292`
+- Test specification: `TESTCASE.md` TC-001 through TC-027
+
+## Version 1.0.3 secure communication evidence
+
+| Case | Result | Evidence |
+| --- | --- | --- |
+| TC-025 | PASS on OpenSSL 3.5.10 and 3.6.5 | Seven independent-process KEM profiles issued recipient keys, exchanged public keys, decrypted signed AES-256-GCM messages and rejected altered tags. |
+| TC-026 | PASS on OpenSSL 3.5.10 and 3.6.5 | RSA-3072 OAEP/SHA-256 public encryption and private decryption matched; an unrelated private key was rejected. |
+| TC-027 | PASS on OpenSSL 3.5.10 and 3.6.5 | Self-signed X.509 verification passed and the certificate public key matched the issued RSA public key. This is default-provider RSA evidence, not KpqC certificate support. |
+
+## Version 1.0.2 evidence status
+
+| Cases | Status | Evidence / limitation |
+| --- | --- | --- |
+| TC-001–TC-012 | PASS on the recorded 1.0.1 baseline | Existing full validation and 1,000-sample evidence below; regression validation was also run during 1.0.2 development. |
+| TC-013 | PASS | OpenSSL 3.5.10 and 3.6.5 full validators pass; adapter-only and header-only touches each produced a Cargo `Dirty` rebuild without cleaning. |
+| TC-014–TC-015 | PASS | Four manifest records and reproducible HAETAE/SMAUG-T patches are present; KAT result: 16 profiles, zero mismatches. |
+| TC-016–TC-017 | PASS | All benchmark profiles report `public_exchange=PASS`; private/keypair export and public-only private operations are rejected. |
+| TC-018 | PARTIAL | Length and private-selection checks pass; the complete missing/duplicate/wrong-type/wrong-profile matrix remains open. |
+| TC-019–TC-020 | PASS | Independent exec-created process pairs passed 3.5→3.5, 3.5→3.6, 3.6→3.5 and 3.6→3.6. |
+| TC-021 | PARTIAL | Existing entropy failure test passes; later-request entropy and allocation fault injection remain open. |
+| TC-022 | PARTIAL | Independent-context worker counts 2, 4, 8, 16 and 32 pass; shared read-only key and race-detector coverage remain open. |
+| TC-023 | PARTIAL | ASan/UBSan found and prompted fixes for HAETAE zero-length context copies and SMAUG-T signed shifts; the final 16-profile run has no unresolved finding. ThreadSanitizer is not yet run. |
+| TC-024 | NOT RUN for 1.0.2 | The 16,000-row results below are the 1.0.1 baseline, not 1.0.2 evidence. |
+
+The provider artifact produced during the OpenSSL 3.5.10 and 3.6.5 checks was
+byte-identical (`812e09ee1773f5ce6bf17b4d3d422fb72a8c30c718cef36a5c29865af8cf6d0d`).
+The two installations use `lib` and `lib64` respectively, exercising both
+supported layouts.
 
 ## Environment
 
@@ -61,7 +92,7 @@ explicit decapsulation failure, or successful implicit rejection producing a
 secret different from the valid exchange. Reproducing the valid secret fails
 the test.
 
-## Signature performance
+## Version 1.0.1 signature performance baseline
 
 Each timing cell is `min / median / mean / p95 / max` in microseconds.
 
@@ -77,7 +108,7 @@ Each timing cell is `min / median / mean / p95 / max` in microseconds.
 | HAETAE-3 | 47.27 / 196.21 / 294.16 / 818.55 / 2377.86 | 180.76 / 523.64 / 778.28 / 2162.70 / 4918.27 | 49.62 / 51.85 / 53.90 / 61.42 / 213.67 | 2,349 |
 | HAETAE-5 | 60.31 / 196.56 / 253.51 / 662.73 / 1288.87 | 213.36 / 777.77 / 1136.48 / 3030.28 / 7989.94 | 58.41 / 62.90 / 65.30 / 75.76 / 150.94 | 2,948 |
 
-## KEM performance
+## Version 1.0.1 KEM performance baseline
 
 Each timing cell is `min / median / mean / p95 / max` in microseconds.
 

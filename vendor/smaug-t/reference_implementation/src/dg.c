@@ -80,8 +80,10 @@ int d_gaussian_poly(poly *op, const uint8_t *seed) {
             op->coeffs[i + k] =
                 ((s[0] >> k) & 0x01) | (((s[1] >> k) & 0x01) << 1);
             uint16_t sign = (x[9] >> k) & 0x01;
-            op->coeffs[i + k] = (((-sign) ^ op->coeffs[i + k]) + sign)
-                                << SMAUGT_MODULUS_16_LOG_Q;
+            op->coeffs[i + k] =
+                (uint16_t)((uint32_t)(uint16_t)(((-sign) ^
+                           op->coeffs[i + k]) + sign)
+                           << SMAUGT_MODULUS_16_LOG_Q);
         }
         j += SMAUGT_DG_RAND_BITS;
     }

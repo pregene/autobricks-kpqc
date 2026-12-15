@@ -4,12 +4,18 @@ set -eu
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 project_dir=$(CDPATH= cd -- "$script_dir/.." && pwd)
 openssl_prefix=
+openssl_libdir=${OPENSSL_LIBDIR:-}
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --openssl-prefix)
             [ "$#" -ge 2 ] || exit 2
             openssl_prefix=$2
+            shift 2
+            ;;
+        --openssl-libdir)
+            [ "$#" -ge 2 ] || exit 2
+            openssl_libdir=$2
             shift 2
             ;;
         *)
@@ -25,12 +31,24 @@ if [ -z "$openssl_prefix" ] || [ ! -x "$openssl_prefix/bin/openssl" ] || \
     exit 2
 fi
 
+if [ -z "$openssl_libdir" ]; then
+    if [ -f "$openssl_prefix/lib64/libcrypto.so" ]; then
+        openssl_libdir=$openssl_prefix/lib64
+    else
+        openssl_libdir=$openssl_prefix/lib
+    fi
+fi
+if [ ! -f "$openssl_libdir/libcrypto.so" ]; then
+    echo "ERROR [KPQC-BM:9201] reason=OPENSSL_LIBDIR_INVALID" >&2
+    exit 2
+fi
+
 openssl_version=$(
-    LD_LIBRARY_PATH="$openssl_prefix/lib" \
+    LD_LIBRARY_PATH="$openssl_libdir" \
         "$openssl_prefix/bin/openssl" version
 )
 case "$openssl_version" in
-    "OpenSSL 3.5."*) ;;
+    "OpenSSL 3.5."* | "OpenSSL 3.6."*) ;;
     *)
         echo "ERROR [KPQC-BM:9201] reason=OPENSSL_VERSION_UNSUPPORTED" >&2
         exit 2
@@ -38,6 +56,8 @@ case "$openssl_version" in
 esac
 
 cd "$project_dir"
+scripts/kat.sh
+
 echo "============================================================"
 echo "TEST CATEGORY: UNIT TESTS"
 echo "TC-002 native adapters and entropy failure"
@@ -49,7 +69,14 @@ run_unit_test()
     purpose=$2
     echo "[UNIT][START] $test_name"
     echo "[UNIT][PURPOSE] $purpose"
-    OPENSSL_DIR="$openssl_prefix" cargo test "$test_name" -- \
+    if ! OPENSSL_DIR="$openssl_prefix" OPENSSL_LIBDIR="$openssl_libdir" \
+        LD_LIBRARY_PATH="$openssl_libdir" cargo test -- --list | \
+        grep -F "$test_name: test" >/dev/null; then
+        echo "ERROR [KPQC-BM:9210] reason=UNIT_TEST_MISSING test=$test_name" >&2
+        exit 1
+    fi
+    OPENSSL_DIR="$openssl_prefix" OPENSSL_LIBDIR="$openssl_libdir" \
+        LD_LIBRARY_PATH="$openssl_libdir" cargo test "$test_name" -- \
         --exact --nocapture --test-threads=1
     echo "[UNIT][RESULT] PASS $test_name"
 }
@@ -69,31 +96,58 @@ echo "============================================================"
 echo "TEST CATEGORY: PROVIDER BUILD AND DISCOVERY"
 echo "TC-003 provider build, loading and discovery"
 echo "============================================================"
-OPENSSL_DIR="$openssl_prefix" cargo build --release
+OPENSSL_DIR="$openssl_prefix" OPENSSL_LIBDIR="$openssl_libdir" \
+    LD_LIBRARY_PATH="$openssl_libdir" cargo build --release
 
 mkdir -p bin/providers
 cp bin/cargo/release/libautobricks_kpqc.so \
     bin/providers/autobricks-kpqc.so
 
-cc -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror \
+version=$(cat VERSION)
+cc -std=c11 -D_POSIX_C_SOURCE=200809L \
+    -DAUTOBRICKS_KPQC_VERSION="$version" -Wall -Wextra -Werror \
     -I"$openssl_prefix/include" benchmark/bm_kpqc.c \
-    -L"$openssl_prefix/lib" -lcrypto -ldl -pthread -o bin/bm-kpqc
+    -L"$openssl_libdir" -lcrypto -ldl -pthread -o bin/bm-kpqc
 
-scripts/panic-gate.sh --openssl-prefix "$openssl_prefix"
+cc -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror \
+    -I"$openssl_prefix/include" \
+    src/test/process_kpqc.c -L"$openssl_libdir" -lcrypto -ldl -pthread \
+    -o bin/test-kpqc-process
 
-LD_LIBRARY_PATH="$openssl_prefix/lib" bin/bm-kpqc --version
-LD_LIBRARY_PATH="$openssl_prefix/lib" bin/bm-kpqc --help >/dev/null
-LD_LIBRARY_PATH="$openssl_prefix/lib" \
+OPENSSL_LIBDIR="$openssl_libdir" scripts/panic-gate.sh \
+    --openssl-prefix "$openssl_prefix" --openssl-libdir "$openssl_libdir"
+
+echo "============================================================"
+echo "TEST CATEGORY: INDEPENDENT PROCESS EXCHANGE"
+echo "TC-019 signature profiles and TC-020 KEM profiles"
+echo "============================================================"
+LD_LIBRARY_PATH="$openssl_libdir" \
+    bin/test-kpqc-process --matrix "$project_dir/bin/providers" \
+    "$openssl_libdir" "$project_dir/bin/providers" "$openssl_libdir"
+
+echo "============================================================"
+echo "TEST CATEGORY: CERTIFICATE, RSA-OAEP AND KEY ISSUANCE"
+echo "TC-025 through TC-027"
+echo "============================================================"
+scripts/identity-integration.sh --openssl-prefix "$openssl_prefix" \
+    --openssl-libdir "$openssl_libdir"
+
+OPENSSL_LIBDIR="$openssl_libdir" \
+    scripts/concurrency.sh "$project_dir/bin/providers"
+
+LD_LIBRARY_PATH="$openssl_libdir" bin/bm-kpqc --version
+LD_LIBRARY_PATH="$openssl_libdir" bin/bm-kpqc --help >/dev/null
+LD_LIBRARY_PATH="$openssl_libdir" \
     "$openssl_prefix/bin/openssl" list -providers \
     -provider-path "$project_dir/bin/providers" \
     -provider default -provider autobricks-kpqc
-LD_LIBRARY_PATH="$openssl_prefix/lib" \
+LD_LIBRARY_PATH="$openssl_libdir" \
     "$openssl_prefix/bin/openssl" list -key-managers \
     -provider-path "$project_dir/bin/providers" \
     -provider default -provider autobricks-kpqc >/dev/null
 
 algorithm_list=$(
-    LD_LIBRARY_PATH="$openssl_prefix/lib" \
+    LD_LIBRARY_PATH="$openssl_libdir" \
         "$openssl_prefix/bin/openssl" list -key-managers \
         -provider-path "$project_dir/bin/providers" \
         -provider default -provider autobricks-kpqc
@@ -112,7 +166,7 @@ done
 
 missing_provider_dir=$(mktemp -d)
 trap 'rm -rf "$missing_provider_dir"' EXIT HUP INT TERM
-if LD_LIBRARY_PATH="$openssl_prefix/lib" \
+if LD_LIBRARY_PATH="$openssl_libdir" \
     bin/bm-kpqc --provider-path "$missing_provider_dir" --samples 1 \
     >/dev/null 2>&1; then
     echo "ERROR [KPQC-BM:9202] reason=ABSENT_PROVIDER_ACCEPTED" >&2
@@ -128,7 +182,7 @@ for invalid_arguments in \
     "--provider-path $project_dir/bin/providers --samples 0" \
     "--provider-path $project_dir/bin/providers --unknown"
 do
-    if LD_LIBRARY_PATH="$openssl_prefix/lib" bin/bm-kpqc $invalid_arguments \
+    if LD_LIBRARY_PATH="$openssl_libdir" bin/bm-kpqc $invalid_arguments \
         >/dev/null 2>&1; then
         echo "ERROR [KPQC-BM:9209] reason=INVALID_ARGUMENT_ACCEPTED" >&2
         exit 1
@@ -139,5 +193,5 @@ echo "============================================================"
 echo "TEST CATEGORY: EVP FUNCTIONAL AND TIMING"
 echo "TC-004 through TC-009 and TC-011"
 echo "============================================================"
-LD_LIBRARY_PATH="$openssl_prefix/lib" \
+LD_LIBRARY_PATH="$openssl_libdir" \
     bin/bm-kpqc --provider-path "$project_dir/bin/providers" --samples 3

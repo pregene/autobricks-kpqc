@@ -158,10 +158,14 @@ void indcpa_dec(uint8_t mu[SMAUGT_MSG_BYTES],
     c1 = ctxt_tmp.c1;
     delta = ctxt_tmp.c2;
     for (i = 0; i < SMAUGT_N; ++i)
-        delta.coeffs[i] <<= SMAUGT_MODULUS_16_LOG_P_PRIME;
+        delta.coeffs[i] =
+            (uint16_t)((uint32_t)(uint16_t)delta.coeffs[i]
+                       << SMAUGT_MODULUS_16_LOG_P_PRIME);
     for (i = 0; i < SMAUGT_K; ++i)
         for (j = 0; j < SMAUGT_N; ++j)
-            c1.vec[i].coeffs[j] <<= SMAUGT_MODULUS_16_LOG_P;
+            c1.vec[i].coeffs[j] =
+                (uint16_t)((uint32_t)(uint16_t)c1.vec[i].coeffs[j]
+                           << SMAUGT_MODULUS_16_LOG_P);
 
     // Compute delta = (delta + c1^T * s)
     vec_vec_mult_add(&delta, &c1, &sk_tmp, SMAUGT_MODULUS_16_LOG_P);

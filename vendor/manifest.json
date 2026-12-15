@@ -14,7 +14,7 @@
       "license_files": ["license/AIMer-LICENSE.txt", "license/AIMer-NOTICE.txt"],
       "enabled_profiles": ["AIMer-128f", "AIMer-128s", "AIMer-192f", "AIMer-192s", "AIMer-256f", "AIMer-256s"],
       "vector_path": "vendor/aimer/KAT",
-      "local_patches": [],
+      "local_patches": ["vendor/patches/aimer-kat-warning-cleanup.patch"],
       "status": "adopted"
     },
     {
@@ -29,7 +29,7 @@
       "license_files": ["license/HAETAE-LICENSE.txt"],
       "enabled_profiles": ["HAETAE-2", "HAETAE-3", "HAETAE-5"],
       "vector_path": "vendor/haetae/kat",
-      "local_patches": ["Remove an unused verifier variable so all enabled profiles compile warning-free."],
+      "local_patches": ["vendor/patches/haetae-warning-cleanup.patch"],
       "status": "adopted"
     },
     {
@@ -43,7 +43,7 @@
       "license_files": ["license/NTRUplus-LICENSE.txt"],
       "enabled_profiles": ["NTRUplus-768", "NTRUplus-864", "NTRUplus-1152"],
       "vector_path": "vendor/ntruplus/KAT",
-      "local_patches": [],
+      "local_patches": ["vendor/patches/ntruplus-kat-warning-cleanup.patch"],
       "status": "adopted"
     },
     {
@@ -58,7 +58,7 @@
       "license_files": ["license/SMAUG-T-LICENSE.txt"],
       "enabled_profiles": ["SMAUG-T-1", "SMAUG-T-3", "SMAUG-T-5", "SMAUG-T-T"],
       "vector_path": "vendor/smaug-t/kat",
-      "local_patches": ["Use size_t loop indices and match pack/unpack definitions to their pointer declarations so all enabled profiles compile warning-free."],
+      "local_patches": ["vendor/patches/smaug-t-warning-cleanup.patch"],
       "status": "adopted"
     }
   ]

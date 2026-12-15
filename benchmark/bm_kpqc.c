@@ -1,4 +1,5 @@
 #include <openssl/crypto.h>
+#include <openssl/core_names.h>
 #include <openssl/evp.h>
 #include <openssl/err.h>
 #include <openssl/opensslv.h>
@@ -15,7 +16,15 @@
 #error "bm-kpqc requires OpenSSL 3.5 or later in the 3.x series"
 #endif
 
-#define BANNER "Autobricks KpqC Benchmark 1.0.1 (C) 2026 Autobricks, Co."
+#ifndef AUTOBRICKS_KPQC_VERSION
+#error "AUTOBRICKS_KPQC_VERSION must be supplied by the build"
+#endif
+
+#define STRINGIFY_VALUE_INNER(value) #value
+#define STRINGIFY_VALUE(value) STRINGIFY_VALUE_INNER(value)
+#define BANNER                                                                \
+    "Autobricks KpqC Benchmark " STRINGIFY_VALUE(AUTOBRICKS_KPQC_VERSION)     \
+    " (C) 2026 Autobricks, Co."
 #define PROPERTIES "provider=autobricks-kpqc"
 
 static int compare_double(const void *left, const void *right)
@@ -105,12 +114,51 @@ static EVP_PKEY *generate_key(OSSL_LIB_CTX *library_context, const char *name)
     return key;
 }
 
+static EVP_PKEY *round_trip_public_key(OSSL_LIB_CTX *library_context,
+                                       const char *name, EVP_PKEY *source)
+{
+    EVP_PKEY_CTX *context = NULL;
+    EVP_PKEY *imported = NULL;
+    OSSL_PARAM *exported = NULL;
+    OSSL_PARAM *reexported = NULL;
+    OSSL_PARAM *keypair = NULL;
+    const OSSL_PARAM *first;
+    const OSSL_PARAM *second;
+    if (EVP_PKEY_todata(source, EVP_PKEY_PUBLIC_KEY, &exported) <= 0)
+        goto cleanup;
+    if (EVP_PKEY_todata(source, EVP_PKEY_KEYPAIR, &keypair) > 0)
+        goto cleanup;
+    ERR_clear_error();
+    context = EVP_PKEY_CTX_new_from_name(library_context, name, PROPERTIES);
+    if (context == NULL || EVP_PKEY_fromdata_init(context) <= 0 ||
+        EVP_PKEY_fromdata(context, &imported, EVP_PKEY_PUBLIC_KEY, exported) <=
+            0 ||
+        EVP_PKEY_todata(imported, EVP_PKEY_PUBLIC_KEY, &reexported) <= 0)
+        goto cleanup;
+    first = OSSL_PARAM_locate_const(exported, OSSL_PKEY_PARAM_PUB_KEY);
+    second = OSSL_PARAM_locate_const(reexported, OSSL_PKEY_PARAM_PUB_KEY);
+    if (first == NULL || second == NULL || first->data == NULL ||
+        second->data == NULL || first->data_size != second->data_size ||
+        CRYPTO_memcmp(first->data, second->data, first->data_size) != 0) {
+        EVP_PKEY_free(imported);
+        imported = NULL;
+    }
+
+cleanup:
+    OSSL_PARAM_free(keypair);
+    OSSL_PARAM_free(reexported);
+    OSSL_PARAM_free(exported);
+    EVP_PKEY_CTX_free(context);
+    return imported;
+}
+
 static int benchmark_signature(OSSL_LIB_CTX *library_context, const char *name,
                                size_t sample_count)
 {
     static const unsigned char message[] =
         "Autobricks KpqC benchmark message";
     EVP_PKEY *key = generate_key(library_context, name);
+    EVP_PKEY *public_key = NULL;
     EVP_MD_CTX *sign_context = NULL;
     EVP_MD_CTX *verify_context = NULL;
     unsigned char *signature = NULL;
@@ -137,6 +185,9 @@ static int benchmark_signature(OSSL_LIB_CTX *library_context, const char *name,
         EVP_PKEY_free(sample_key);
     }
     if (key == NULL)
+        goto cleanup;
+    public_key = round_trip_public_key(library_context, name, key);
+    if (public_key == NULL)
         goto cleanup;
     sign_context = EVP_MD_CTX_new();
     verify_context = EVP_MD_CTX_new();
@@ -166,7 +217,7 @@ static int benchmark_signature(OSSL_LIB_CTX *library_context, const char *name,
 
         verify_start = nanoseconds();
         if (EVP_DigestVerifyInit_ex(verify_context, NULL, NULL,
-                                    library_context, PROPERTIES, key,
+                                    library_context, PROPERTIES, public_key,
                                     NULL) <= 0 ||
             EVP_DigestVerify(verify_context, signature, signature_length,
                              message, sizeof(message) - 1) != 1)
@@ -186,7 +237,25 @@ static int benchmark_signature(OSSL_LIB_CTX *library_context, const char *name,
     ERR_clear_error();
     signature[0] ^= 1U;
     printf("functional profile=%s valid_signature=PASS "
-           "tampered_signature=PASS\n", name);
+           "tampered_signature=PASS public_exchange=PASS\n", name);
+
+    {
+        EVP_MD_CTX *public_sign_context = EVP_MD_CTX_new();
+        size_t public_signature_length = signature_length;
+        if (public_sign_context == NULL)
+            goto cleanup;
+        if (EVP_DigestSignInit_ex(public_sign_context, NULL, NULL,
+                                  library_context, PROPERTIES, public_key,
+                                  NULL) > 0 &&
+            EVP_DigestSign(public_sign_context, signature,
+                           &public_signature_length, message,
+                           sizeof(message) - 1) > 0) {
+            EVP_MD_CTX_free(public_sign_context);
+            goto cleanup;
+        }
+        EVP_MD_CTX_free(public_sign_context);
+    }
+    ERR_clear_error();
 
     report_statistics(name, "keygen", keygen_samples, sample_count);
     report_statistics(name, "sign", sign_samples, sample_count);
@@ -205,6 +274,7 @@ cleanup:
     EVP_MD_CTX_free(verify_context);
     EVP_MD_CTX_free(sign_context);
     EVP_PKEY_free(key);
+    EVP_PKEY_free(public_key);
     return result;
 }
 
@@ -212,6 +282,7 @@ static int benchmark_kem(OSSL_LIB_CTX *library_context, const char *name,
                          size_t sample_count)
 {
     EVP_PKEY *key = generate_key(library_context, name);
+    EVP_PKEY *public_key = NULL;
     EVP_PKEY_CTX *sender = NULL;
     EVP_PKEY_CTX *recipient = NULL;
     unsigned char *ciphertext = NULL;
@@ -242,7 +313,11 @@ static int benchmark_kem(OSSL_LIB_CTX *library_context, const char *name,
     }
     if (key == NULL)
         goto cleanup;
-    sender = EVP_PKEY_CTX_new_from_pkey(library_context, key, PROPERTIES);
+    public_key = round_trip_public_key(library_context, name, key);
+    if (public_key == NULL)
+        goto cleanup;
+    sender =
+        EVP_PKEY_CTX_new_from_pkey(library_context, public_key, PROPERTIES);
     recipient = EVP_PKEY_CTX_new_from_pkey(library_context, key, PROPERTIES);
     if (sender == NULL || recipient == NULL ||
         EVP_PKEY_encapsulate_init(sender, NULL) <= 0 ||
@@ -309,7 +384,27 @@ static int benchmark_kem(OSSL_LIB_CTX *library_context, const char *name,
         goto cleanup;
     ERR_clear_error();
     printf("functional profile=%s shared_secret_match=PASS "
-           "tampered_ciphertext=PASS invalid_length=PASS\n", name);
+           "tampered_ciphertext=PASS invalid_length=PASS "
+           "public_exchange=PASS\n", name);
+
+    {
+        EVP_PKEY_CTX *public_recipient = EVP_PKEY_CTX_new_from_pkey(
+            library_context, public_key, PROPERTIES);
+        size_t public_secret_length = secret_capacity;
+        if (public_recipient == NULL) {
+            EVP_PKEY_CTX_free(public_recipient);
+            goto cleanup;
+        }
+        if (EVP_PKEY_decapsulate_init(public_recipient, NULL) > 0 &&
+            EVP_PKEY_decapsulate(public_recipient, recipient_secret,
+                                 &public_secret_length, ciphertext,
+                                 ciphertext_length) > 0) {
+            EVP_PKEY_CTX_free(public_recipient);
+            goto cleanup;
+        }
+        ERR_clear_error();
+        EVP_PKEY_CTX_free(public_recipient);
+    }
 
     report_statistics(name, "keygen", keygen_samples, sample_count);
     report_statistics(name, "encapsulate", encapsulate_samples, sample_count);
@@ -332,6 +427,7 @@ cleanup:
     EVP_PKEY_CTX_free(recipient);
     EVP_PKEY_CTX_free(sender);
     EVP_PKEY_free(key);
+    EVP_PKEY_free(public_key);
     return result;
 }
 

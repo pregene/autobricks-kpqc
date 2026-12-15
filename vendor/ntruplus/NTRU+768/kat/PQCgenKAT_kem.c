@@ -72,8 +72,12 @@ main()
     fprintf(fp_rsp, "# %s\n\n", CRYPTO_ALGNAME);
     done = 0;
     do {
-        if ( FindMarker(fp_req, "count = ") )
-            fscanf(fp_req, "%d", &count);
+        if ( FindMarker(fp_req, "count = ") ) {
+            if (fscanf(fp_req, "%d", &count) != 1) {
+                printf("ERROR: unable to parse 'count' from <%s>\n", fn_req);
+                return KAT_DATA_ERROR;
+            }
+        }
         else {
             done = 1;
             break;

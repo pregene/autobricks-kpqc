@@ -87,7 +87,13 @@ main()
   do
   {
     if (FindMarker(fp_req, "count = "))
-      fscanf(fp_req, "%d", &count);
+    {
+      if (fscanf(fp_req, "%d", &count) != 1)
+      {
+        printf("ERROR: unable to parse 'count' from <%s>\n", fn_req);
+        return KAT_DATA_ERROR;
+      }
+    }
     else
     {
       done = 1;
@@ -105,7 +111,13 @@ main()
     randombytes_init(seed, NULL, 256);
 
     if (FindMarker(fp_req, "mlen = "))
-      fscanf(fp_req, "%llu", &mlen);
+    {
+      if (fscanf(fp_req, "%llu", &mlen) != 1)
+      {
+        printf("ERROR: unable to parse 'mlen' from <%s>\n", fn_req);
+        return KAT_DATA_ERROR;
+      }
+    }
     else
     {
       printf("ERROR: unable to read 'mlen' from <%s>\n", fn_req);

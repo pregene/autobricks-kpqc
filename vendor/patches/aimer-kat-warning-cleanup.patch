@@ -1,0 +1,34 @@
+diff --git a/vendor/aimer/Reference_Implementation/test/PQCgenKAT_sign.c b/vendor/aimer/Reference_Implementation/test/PQCgenKAT_sign.c
+--- a/vendor/aimer/Reference_Implementation/test/PQCgenKAT_sign.c
++++ b/vendor/aimer/Reference_Implementation/test/PQCgenKAT_sign.c
+@@ -89,2 +89,8 @@ int main(void)
+-    if (FindMarker(fp_req, "count = "))
+-      fscanf(fp_req, "%d", &count);
++    if (FindMarker(fp_req, "count = "))
++    {
++      if (fscanf(fp_req, "%d", &count) != 1)
++      {
++        printf("ERROR: unable to parse 'count' from <%s>\n", fn_req);
++        return KAT_DATA_ERROR;
++      }
++    }
+@@ -107,2 +113,8 @@ int main(void)
+-    if (FindMarker(fp_req, "mlen = "))
+-      fscanf(fp_req, "%llu", &mlen);
++    if (FindMarker(fp_req, "mlen = "))
++    {
++      if (fscanf(fp_req, "%llu", &mlen) != 1)
++      {
++        printf("ERROR: unable to parse 'mlen' from <%s>\n", fn_req);
++        return KAT_DATA_ERROR;
++      }
++    }
+diff --git a/vendor/aimer/Reference_Implementation/common/rng.c b/vendor/aimer/Reference_Implementation/common/rng.c
+--- a/vendor/aimer/Reference_Implementation/common/rng.c
++++ b/vendor/aimer/Reference_Implementation/common/rng.c
+@@ -72 +72 @@ int randombytes(unsigned char *x, unsigned long long xlen)
+-        if ( xlen <= (16-ctx->buffer_pos) ) { // buffer has what we need
++        if ( xlen <= (unsigned long)(16-ctx->buffer_pos) ) { // buffer has what we need
+@@ -130,0 +131,2 @@ randombytes_init(unsigned char *entropy_input,
++
++    (void)security_strength;

@@ -342,7 +342,8 @@ int crypto_sign_signature(uint8_t *sig, size_t *siglen, const uint8_t *m,
 
   /* Prepare pre = (ctxlen, ctx) */
   pre[0] = ctxlen;
-  memcpy(pre + 1, ctx, ctxlen);
+  if (ctxlen > 0)
+    memcpy(pre + 1, ctx, ctxlen);
 
   randombytes(rnd, HAETAE_SEEDBYTES);
 
@@ -510,7 +511,8 @@ int crypto_sign_verify(const uint8_t *sig, size_t siglen, const uint8_t *m,
     return -1;
 
   pre[0] = ctxlen;
-  memcpy(pre + 1, ctx, ctxlen);
+  if (ctxlen > 0)
+    memcpy(pre + 1, ctx, ctxlen);
 
   return crypto_sign_verify_internal(sig, siglen, m, mlen, pre, 1 + ctxlen, vk);
 }

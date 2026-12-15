@@ -134,7 +134,8 @@ void vec_vec_mult_add(poly *r, const polyvec *a, const polyvec *b,
     memset(&res, 0, sizeof(poly));
     vec_vec_mult(&res, &al, b);
     for (j = 0; j < SMAUGT_N; ++j)
-        res.coeffs[j] <<= mod;
+        res.coeffs[j] =
+            (uint16_t)((uint32_t)(uint16_t)res.coeffs[j] << mod);
 
     poly_add(r, r, &res);
 }
@@ -163,7 +164,9 @@ void matrix_vec_mult_add(polyvec *r, const polyvec a[SMAUGT_K],
 
         vec_vec_mult(&r->vec[i], &at, b);
         for (j = 0; j < SMAUGT_N; ++j)
-            r->vec[i].coeffs[j] <<= SMAUGT_MODULUS_16_LOG_Q;
+            r->vec[i].coeffs[j] =
+                (uint16_t)((uint32_t)(uint16_t)r->vec[i].coeffs[j]
+                           << SMAUGT_MODULUS_16_LOG_Q);
     }
 }
 
@@ -193,7 +196,8 @@ void matrix_vec_mult_sub(polyvec *r, const polyvec a[SMAUGT_K],
         memset(&res, 0, sizeof(poly));
         vec_vec_mult(&res, &al, b);
         for (j = 0; j < SMAUGT_N; ++j)
-            res.coeffs[j] <<= SMAUGT_MODULUS_16_LOG_Q;
+            res.coeffs[j] = (uint16_t)((uint32_t)(uint16_t)res.coeffs[j]
+                                      << SMAUGT_MODULUS_16_LOG_Q);
 
         poly_sub(&r->vec[i], &r->vec[i], &res);
     }

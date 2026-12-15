@@ -9,6 +9,13 @@
 
 #define PROPERTIES "provider=autobricks-kpqc"
 
+#ifndef AUTOBRICKS_KPQC_VERSION
+#error "AUTOBRICKS_KPQC_VERSION must be supplied by the build"
+#endif
+
+#define STRINGIFY_VALUE_INNER(value) #value
+#define STRINGIFY_VALUE(value) STRINGIFY_VALUE_INNER(value)
+
 enum operation_kind { SIGNATURE, KEM };
 
 struct profile {
@@ -240,8 +247,99 @@ static int key_has(const void *key_data, int selection)
 
 static int key_validate(const void *key, int selection, int check_type)
 {
+    const struct key *value = key;
+    size_t public_length = 0, private_length = 0, result_length = 0;
+    size_t secret_length = 0;
     (void)check_type;
-    return key_has(key, selection);
+    if (!key_has(key, selection) || value == NULL)
+        return 0;
+    sizes(value->profile, &public_length, &private_length, &result_length,
+          &secret_length);
+    if ((selection & OSSL_KEYMGMT_SELECT_PUBLIC_KEY) != 0 &&
+        value->public_length != public_length)
+        return 0;
+    if ((selection & OSSL_KEYMGMT_SELECT_PRIVATE_KEY) != 0 &&
+        value->private_length != private_length)
+        return 0;
+    return 1;
+}
+
+static size_t parameter_count(const OSSL_PARAM parameters[], const char *key)
+{
+    size_t count = 0;
+    const OSSL_PARAM *parameter;
+    if (parameters == NULL)
+        return 0;
+    for (parameter = parameters; parameter->key != NULL; parameter++) {
+        if (strcmp(parameter->key, key) == 0)
+            count++;
+    }
+    return count;
+}
+
+static int key_import(void *key_data, int selection,
+                      const OSSL_PARAM parameters[])
+{
+    struct key *key = key_data;
+    const OSSL_PARAM *public_parameter;
+    unsigned char *public_key;
+    size_t public_length = 0, private_length = 0, result_length = 0;
+    size_t secret_length = 0;
+    if (key == NULL || parameters == NULL ||
+        (selection & OSSL_KEYMGMT_SELECT_PUBLIC_KEY) == 0 ||
+        (selection & OSSL_KEYMGMT_SELECT_PRIVATE_KEY) != 0 ||
+        parameter_count(parameters, OSSL_PKEY_PARAM_PUB_KEY) != 1 ||
+        parameter_count(parameters, OSSL_PKEY_PARAM_PRIV_KEY) != 0)
+        return 0;
+    public_parameter =
+        OSSL_PARAM_locate_const(parameters, OSSL_PKEY_PARAM_PUB_KEY);
+    sizes(key->profile, &public_length, &private_length, &result_length,
+          &secret_length);
+    if (public_parameter == NULL ||
+        public_parameter->data_type != OSSL_PARAM_OCTET_STRING ||
+        public_parameter->data == NULL ||
+        public_parameter->data_size != public_length)
+        return 0;
+    public_key = malloc(public_length);
+    if (public_key == NULL)
+        return 0;
+    memcpy(public_key, public_parameter->data, public_length);
+    free(key->public_key);
+    key->public_key = public_key;
+    key->public_length = public_length;
+    return 1;
+}
+
+static int key_export(void *key_data, int selection, OSSL_CALLBACK *callback,
+                      void *callback_argument)
+{
+    struct key *key = key_data;
+    OSSL_PARAM parameters[2];
+    if (key == NULL || callback == NULL || key->public_key == NULL ||
+        (selection & OSSL_KEYMGMT_SELECT_PUBLIC_KEY) == 0 ||
+        (selection & OSSL_KEYMGMT_SELECT_PRIVATE_KEY) != 0)
+        return 0;
+    parameters[0] = OSSL_PARAM_construct_octet_string(
+        OSSL_PKEY_PARAM_PUB_KEY, key->public_key, key->public_length);
+    parameters[1] = OSSL_PARAM_construct_end();
+    return callback(parameters, callback_argument);
+}
+
+static const OSSL_PARAM public_key_types[] = {
+    OSSL_PARAM_octet_string(OSSL_PKEY_PARAM_PUB_KEY, NULL, 0), OSSL_PARAM_END
+};
+
+static const OSSL_PARAM *key_import_types(int selection)
+{
+    if ((selection & OSSL_KEYMGMT_SELECT_PUBLIC_KEY) == 0 ||
+        (selection & OSSL_KEYMGMT_SELECT_PRIVATE_KEY) != 0)
+        return NULL;
+    return public_key_types;
+}
+
+static const OSSL_PARAM *key_export_types(int selection)
+{
+    return key_import_types(selection);
 }
 
 static int key_get_params(void *key_data, OSSL_PARAM parameters[])
@@ -287,6 +385,12 @@ static const OSSL_PARAM *key_gettable_params(void *provider)
         { OSSL_FUNC_KEYMGMT_FREE, (void (*)(void))free_key },                  \
         { OSSL_FUNC_KEYMGMT_HAS, (void (*)(void))key_has },                    \
         { OSSL_FUNC_KEYMGMT_VALIDATE, (void (*)(void))key_validate },          \
+        { OSSL_FUNC_KEYMGMT_IMPORT, (void (*)(void))key_import },              \
+        { OSSL_FUNC_KEYMGMT_IMPORT_TYPES,                                      \
+          (void (*)(void))key_import_types },                                  \
+        { OSSL_FUNC_KEYMGMT_EXPORT, (void (*)(void))key_export },              \
+        { OSSL_FUNC_KEYMGMT_EXPORT_TYPES,                                      \
+          (void (*)(void))key_export_types },                                  \
         { OSSL_FUNC_KEYMGMT_GET_PARAMS, (void (*)(void))key_get_params },      \
         { OSSL_FUNC_KEYMGMT_GETTABLE_PARAMS,                                   \
           (void (*)(void))key_gettable_params },                              \
@@ -542,7 +646,9 @@ static int get_params(void *provider, OSSL_PARAM parameters[])
         !OSSL_PARAM_set_utf8_ptr(parameter, "Autobricks KpqC"))
         return 0;
     parameter = OSSL_PARAM_locate(parameters, OSSL_PROV_PARAM_VERSION);
-    if (parameter != NULL && !OSSL_PARAM_set_utf8_ptr(parameter, "1.0.1"))
+    if (parameter != NULL &&
+        !OSSL_PARAM_set_utf8_ptr(
+            parameter, STRINGIFY_VALUE(AUTOBRICKS_KPQC_VERSION)))
         return 0;
     parameter = OSSL_PARAM_locate(parameters, OSSL_PROV_PARAM_STATUS);
     return parameter == NULL || OSSL_PARAM_set_int(parameter, 1);
