@@ -42,9 +42,11 @@
 | TC-038 | Verify three-certificate paths. | [Acceptance cases](../TESTCASE.md#key-persistence-and-x509-in-106) |
 | TC-039 | Use certified keys in fresh processes. | [Acceptance cases](../TESTCASE.md#key-persistence-and-x509-in-106) |
 | TC-040 | Reject invalid chains and KEM signing. | [Acceptance cases](../TESTCASE.md#key-persistence-and-x509-in-106) |
-| TC-041 | ML-DSA mutual TLS sessions. | [Acceptance cases](../TESTCASE.md#tls-13-mutual-authentication-in-107) |
-| TC-042 | KpqC mutual TLS sessions. | [Acceptance cases](../TESTCASE.md#tls-13-mutual-authentication-in-107) |
-| TC-043 | Reject invalid credentials, incorrect OIDs and classical-only key exchange. | [Acceptance cases](../TESTCASE.md#tls-13-mutual-authentication-in-107) |
+| TC-041 | ML-DSA mutual TLS sessions. | [Acceptance cases](../TESTCASE.md#tls-13-mutual-authentication-in-108) |
+| TC-042 | KpqC mutual TLS sessions. | [Acceptance cases](../TESTCASE.md#tls-13-mutual-authentication-in-108) |
+| TC-043 | Reject invalid credentials, incorrect OIDs and classical-only key exchange. | [Acceptance cases](../TESTCASE.md#tls-13-mutual-authentication-in-108) |
 | TC-044 | Verify binary traffic in both directions for all three ML-DSA profiles. | [Acceptance cases](../TESTCASE.md#tc-044--ml-dsa-bidirectional-application-messages) |
+| TC-045 | Prove production/test provider build and activation separation. | [Acceptance cases](../TESTCASE.md#productiontest-provider-boundary) |
+| TC-046 | Validate production-only package inventory and extracted artifacts. | [Acceptance cases](../TESTCASE.md#productiontest-provider-boundary) |
 
-[TESTCASE.md](../TESTCASE.md) defines the current acceptance criteria for all 44 cases.
+[TESTCASE.md](../TESTCASE.md) defines the current acceptance criteria for all 46 cases.

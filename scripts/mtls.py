@@ -34,13 +34,32 @@ NEGATIVE = {
 }
 
 
+def provider_dir(out, scheme):
+    if scheme.startswith("mldsa"):
+        return out / "providers"
+    test = out.parent / "test-mtls" / "providers"
+    prod_module = out / "providers" / "autobricks-kpqc.so"
+    test_module = test / "autobricks-kpqc.so"
+    if not prod_module.is_file() or not test_module.is_file() or prod_module.samefile(test_module):
+        raise SystemExit("[MTLS][FAIL] missing or aliased production/test provider")
+    return test
+
+
+def runtime_env(lib, modules):
+    env = dict(os.environ, LD_LIBRARY_PATH=str(lib), OPENSSL_CONF=os.devnull,
+               OPENSSL_MODULES=str(modules))
+    for key in ("LD_PRELOAD", "LD_AUDIT", "OPENSSL_CONF_INCLUDE"):
+        env.pop(key, None)
+    return env
+
+
 def identities(work, openssl, target, profile):
     out, lib, _ = target
 
     def run(operation, *args):
         subprocess.run([openssl, operation, "-provider-path", out / "providers",
                         "-provider", "default", "-provider", "autobricks-kpqc", *args],
-                       cwd=work, env=dict(os.environ, LD_LIBRARY_PATH=str(lib)),
+                       cwd=work, env=runtime_env(lib, out / "providers"),
                        timeout=30, check=True, stdin=subprocess.DEVNULL)
 
     (work / "passphrase").write_text(secrets.token_hex(32) + "\n")
@@ -83,10 +102,11 @@ def exchange(work, server, client, scheme, oid, scenario):
         with a, b:
             for role, channel, (out, lib, version) in (("server", a, server), ("client", b, client)):
                 fd = channel.fileno()
-                cmd = [out / "mtls", role, out / "providers", version, scheme, oid, wrong,
+                modules = provider_dir(out, scheme)
+                cmd = [out / "mtls", role, modules, version, scheme, oid, wrong,
                        scenario, str(fd)]
                 children.append(subprocess.Popen(cmd, cwd=work, pass_fds=(fd,),
-                                env=dict(os.environ, LD_LIBRARY_PATH=str(lib)),
+                                env=runtime_env(lib, modules),
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True))
         results = tuple(p.communicate(timeout=35)[0].strip() for p in children)
         if any(p.returncode for p in children):
@@ -106,6 +126,8 @@ def exchange(work, server, client, scheme, oid, scenario):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--production-only", action="store_true",
+                        help="run only ML-DSA sessions against production artifacts")
     parser.add_argument("openssl", type=Path)
     parser.add_argument("targets", nargs="+", help="one or two triples: build-dir lib-dir version")
     args = parser.parse_args()
@@ -119,10 +141,13 @@ def main():
     profiles = re.findall(r'"((?:AIMer|HAETAE)-[\w]+)",\s*\d+,\s*"([0-9.]+)"', source)
     if len(profiles) != 9 or len(dict(profiles)) != 9 or len({v for _, v in profiles}) != 9:
         parser.error("incomplete KpqC signature registry")
-    algorithms = {**ML_DSA, **{p: (p, oid) for p, oid in profiles}}
+    algorithms = dict(ML_DSA)
+    if not args.production_only:
+        algorithms.update({p: (p, oid) for p, oid in profiles})
     passed = rejected = 0
     deliveries = set()
-    print("TEST CATEGORY: TC-041 TC-042 TC-043 TC-044 TLS 1.3 MUTUAL AUTHENTICATION", flush=True)
+    cases = "TC-041 TC-043 TC-044" if args.production_only else "TC-041 TC-042 TC-043 TC-044"
+    print(f"TEST CATEGORY: {cases} TLS 1.3 MUTUAL AUTHENTICATION", flush=True)
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
         for profile, (scheme, oid) in algorithms.items():
@@ -135,7 +160,7 @@ def main():
                 subprocess.run([args.openssl.resolve(), "req", "-new", "-x509", "-config", os.devnull,
                                 "-newkey", "EC", "-pkeyopt", "ec_paramgen_curve:P-256", "-noenc",
                                 "-keyout", os.devnull, "-subj", "/CN=Other", "-out", "other.pem"],
-                               cwd=work, env=dict(os.environ, LD_LIBRARY_PATH=str(targets[0][1])),
+                               cwd=work, env=runtime_env(targets[0][1], targets[0][0] / "providers"),
                                stderr=subprocess.PIPE, check=True, timeout=30)
             for server, client in itertools.product(targets, repeat=2):
                 pair = f"profile={profile} server={server[2]} client={client[2]}"
@@ -166,7 +191,10 @@ def main():
         raise SystemExit("[TC-044][FAIL] incomplete ML-DSA session matrix")
     print(f"[TC-044][RESULT] PASS profiles=3 sessions={len(deliveries)} "
           f"messages={len(deliveries)*2000}")
-    print(f"[MTLS][RESULT] PASS profiles={len(algorithms)} pairs={len(targets)**2} "
+    scope = "production-only" if args.production_only else "production-and-test"
+    if passed != len(algorithms) * len(targets)**2 or rejected != passed * len(NEGATIVE):
+        raise SystemExit("[MTLS][FAIL] incomplete session matrix")
+    print(f"[MTLS][RESULT] PASS scope={scope} profiles={len(algorithms)} pairs={len(targets)**2} "
           f"sessions={passed} rejected={rejected}")
 
 

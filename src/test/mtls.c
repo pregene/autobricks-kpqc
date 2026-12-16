@@ -132,8 +132,9 @@ int main(int argc, char **argv)
     SSL_CTX *ctx = NULL;
     SSL *ssl = NULL;
     OSSL_PROVIDER *base = NULL, *kpqc = NULL;
-    char *version = NULL;
-    OSSL_PARAM info[] = {OSSL_PARAM_utf8_ptr(OSSL_PROV_PARAM_VERSION, &version, 0),
+    char *version = NULL, *provider_name = NULL;
+    OSSL_PARAM info[] = {OSSL_PARAM_utf8_ptr(OSSL_PROV_PARAM_NAME, &provider_name, 0),
+                         OSSL_PARAM_utf8_ptr(OSSL_PROV_PARAM_VERSION, &version, 0),
                          OSSL_PARAM_END};
     OSSL_PARAM options[] = {OSSL_PARAM_utf8_string("kpqc-test-mtls", "yes", 0), OSSL_PARAM_END};
     signal(SIGPIPE, SIG_IGN);
@@ -145,7 +146,9 @@ int main(int argc, char **argv)
     kpqc = ml_dsa ? OSSL_PROVIDER_load(NULL, "autobricks-kpqc")
                   : OSSL_PROVIDER_load_ex(NULL, "autobricks-kpqc", options);
     REQUIRE(base && kpqc && OSSL_PROVIDER_get_params(kpqc, info) && version &&
-            !strcmp(version, STR(AUTOBRICKS_KPQC_VERSION)));
+            !strcmp(version, STR(AUTOBRICKS_KPQC_VERSION)) && provider_name &&
+            !strcmp(provider_name, ml_dsa ? "Autobricks KpqC" :
+                                           "Autobricks KpqC [TEST ONLY]"));
     ctx = SSL_CTX_new(TLS_method());
     REQUIRE(ctx && SSL_CTX_set_min_proto_version(ctx, TLS1_3_VERSION) &&
             SSL_CTX_set_max_proto_version(ctx, TLS1_3_VERSION));

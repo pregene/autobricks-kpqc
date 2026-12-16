@@ -382,6 +382,12 @@ fn build_provider() {
     if !include_directory.join("openssl/core_dispatch.h").is_file() {
         panic!("OPENSSL_DIR does not contain OpenSSL provider headers");
     }
+    // Cargo features are compiler cfgs. A caller can export a similarly named
+    // environment variable even when Cargo has disabled the feature.
+    let test_mtls = cfg!(feature = "test-mtls");
+    if test_mtls {
+        emit_rerun_tree(Path::new("src/test/provider"));
+    }
     cc::Build::new()
         .std("c11")
         .warnings(true)
@@ -389,6 +395,7 @@ fn build_provider() {
         .include("src/native")
         .include(include_directory)
         .define("AUTOBRICKS_KPQC_VERSION", Some(package_version.as_str()))
+        .define("KPQC_TEST_MTLS", Some(if test_mtls { "1" } else { "0" }))
         .file("src/native/compat.c")
         .file("src/provider/provider.c")
         .compile("kpqc_provider");

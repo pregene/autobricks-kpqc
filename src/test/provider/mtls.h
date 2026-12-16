@@ -1,5 +1,8 @@
 /* Private-use TLS 1.3 schemes for the explicitly opted-in session tests.
  * Keep the wire values independent of the order of the profile inventory. */
+#if !defined(KPQC_TEST_MTLS) || KPQC_TEST_MTLS != 1
+#error "Test TLS capabilities require KPQC_TEST_MTLS=1"
+#endif
 static int capabilities(void *provider, const char *name, OSSL_CALLBACK *cb, void *arg)
 {
     static const struct {

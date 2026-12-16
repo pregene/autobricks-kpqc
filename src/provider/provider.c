@@ -9,7 +9,15 @@
 #include <openssl/core_dispatch.h>
 #include <openssl/core_names.h>
 #include <openssl/params.h>
+#ifndef KPQC_TEST_MTLS
+#error "KPQC_TEST_MTLS must be supplied by the build"
+#endif
+#if KPQC_TEST_MTLS != 0 && KPQC_TEST_MTLS != 1
+#error "KPQC_TEST_MTLS must be 0 or 1"
+#endif
+#if KPQC_TEST_MTLS
 #include <openssl/prov_ssl.h>
+#endif
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,7 +58,9 @@ struct provider_context {
     OSSL_FUNC_cleanup_entropy_fn *cleanup_entropy;
     OSSL_FUNC_BIO_read_ex_fn *read;
     OSSL_FUNC_BIO_write_ex_fn *write;
+#if KPQC_TEST_MTLS
     int test_mtls;
+#endif
 };
 
 struct key {
@@ -669,8 +679,13 @@ static int get_params(void *provider, OSSL_PARAM parameters[])
     OSSL_PARAM *parameter;
     (void)provider;
     parameter = OSSL_PARAM_locate(parameters, OSSL_PROV_PARAM_NAME);
+#if KPQC_TEST_MTLS
+    const char *name = "Autobricks KpqC [TEST ONLY]";
+#else
+    const char *name = "Autobricks KpqC";
+#endif
     if (parameter != NULL &&
-        !OSSL_PARAM_set_utf8_ptr(parameter, "Autobricks KpqC"))
+        !OSSL_PARAM_set_utf8_ptr(parameter, name))
         return 0;
     parameter = OSSL_PARAM_locate(parameters, OSSL_PROV_PARAM_VERSION);
     if (parameter != NULL &&
@@ -683,10 +698,14 @@ static int get_params(void *provider, OSSL_PARAM parameters[])
 
 static void teardown(void *provider) { free(provider); }
 
-#include "mtls.h"
+#if KPQC_TEST_MTLS
+#include "../test/provider/mtls.h"
+#endif
 
 static const OSSL_DISPATCH provider_functions[] = {
+#if KPQC_TEST_MTLS
     { OSSL_FUNC_PROVIDER_GET_CAPABILITIES, (void (*)(void))capabilities },
+#endif
     { OSSL_FUNC_PROVIDER_TEARDOWN, (void (*)(void))teardown },
     { OSSL_FUNC_PROVIDER_GETTABLE_PARAMS, (void (*)(void))gettable_params },
     { OSSL_FUNC_PROVIDER_GET_PARAMS, (void (*)(void))get_params },
@@ -705,6 +724,7 @@ int kpqc_provider_init(const OSSL_CORE_HANDLE *handle,
     OSSL_FUNC_core_obj_add_sigid_fn *sigid = NULL;
     context->handle = handle;
     for (; input->function_id != 0; input++) {
+#if KPQC_TEST_MTLS
         if (input->function_id == OSSL_FUNC_CORE_GET_PARAMS) {
             char *value = NULL;
             OSSL_PARAM options[] = {
@@ -712,7 +732,9 @@ int kpqc_provider_init(const OSSL_CORE_HANDLE *handle,
             };
             if (OSSL_FUNC_core_get_params(input)(handle, options) && value)
                 context->test_mtls = strcmp(value, "yes") == 0;
-        } else if (input->function_id == OSSL_FUNC_GET_ENTROPY)
+        } else
+#endif
+        if (input->function_id == OSSL_FUNC_GET_ENTROPY)
             context->get_entropy = OSSL_FUNC_get_entropy(input);
         else if (input->function_id == OSSL_FUNC_CLEANUP_ENTROPY)
             context->cleanup_entropy = OSSL_FUNC_cleanup_entropy(input);

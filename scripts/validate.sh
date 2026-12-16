@@ -92,20 +92,33 @@ build_release()
     echo "TC-003 provider build, loading and discovery"
     echo "============================================================"
     OPENSSL_DIR="$openssl_prefix" OPENSSL_LIBDIR="$openssl_libdir" \
-        LD_LIBRARY_PATH="$openssl_libdir" cargo build --release
+        LD_LIBRARY_PATH="$openssl_libdir" cargo build --release --locked --no-default-features
 
     mkdir -p bin/providers "$out/providers"
     cp "$CARGO_TARGET_DIR/release/libautobricks_kpqc.so" "$out/providers/autobricks-kpqc.so"
-    cp "$out/providers/autobricks-kpqc.so" bin/providers/
     sha256sum "$out/providers/autobricks-kpqc.so"
 
     version=$(cat VERSION)
     cc -std=c11 -D_POSIX_C_SOURCE=200809L \
         -DAUTOBRICKS_KPQC_VERSION="$version" -Wall -Wextra -Werror \
         -I"$openssl_prefix/include" benchmark/bm_kpqc.c \
-        -L"$openssl_libdir" -lcrypto -ldl -pthread -o bin/bm-kpqc
+        -L"$openssl_libdir" -lcrypto -ldl -pthread -o "$out/bm-kpqc"
+}
 
-    cp bin/bm-kpqc "$out/"
+build_test_provider()
+{
+    test_out="$project_dir/bin/$runtime/test-mtls"
+    echo "TEST CATEGORY: TC-045 SEPARATE TEST PROVIDER BUILD"
+    CARGO_TARGET_DIR="$test_out/cargo" LD_LIBRARY_PATH="$openssl_libdir" \
+        cargo build --release --locked --no-default-features --features test-mtls
+    mkdir -p "$test_out/providers"
+    cp "$test_out/cargo/release/libautobricks_kpqc.so" \
+        "$test_out/providers/autobricks-kpqc.so"
+    scripts/provider-boundary.sh "$openssl_prefix" "$openssl_libdir" \
+        "$out/providers" "$test_out/providers"
+    # Promote only after both the negative and positive controls pass.
+    cp "$out/providers/autobricks-kpqc.so" bin/providers/
+    cp "$out/bm-kpqc" bin/bm-kpqc
 }
 
 run_mtls()
@@ -122,6 +135,7 @@ run_mtls()
 
 if [ -n "$mtls_only" ]; then
     build_release
+    build_test_provider
     sh scripts/native-tests.sh "$out" "" --mtls-only
     run_mtls
     exit 0
@@ -141,13 +155,13 @@ run_unit_test()
     echo "[UNIT][START] $test_name"
     echo "[UNIT][PURPOSE] $purpose"
     if ! OPENSSL_DIR="$openssl_prefix" OPENSSL_LIBDIR="$openssl_libdir" \
-        LD_LIBRARY_PATH="$openssl_libdir" cargo test -- --list | \
+        LD_LIBRARY_PATH="$openssl_libdir" cargo test --locked --no-default-features -- --list | \
         grep -F "$test_name: test" >/dev/null; then
         echo "ERROR [KPQC-BM:9210] reason=UNIT_TEST_MISSING test=$test_name" >&2
         exit 1
     fi
     OPENSSL_DIR="$openssl_prefix" OPENSSL_LIBDIR="$openssl_libdir" \
-        LD_LIBRARY_PATH="$openssl_libdir" cargo test "$test_name" -- \
+        LD_LIBRARY_PATH="$openssl_libdir" cargo test --locked --no-default-features "$test_name" -- \
         --exact --nocapture --test-threads=1
     echo "[UNIT][RESULT] PASS $test_name"
 }
@@ -164,6 +178,7 @@ run_unit_test \
 echo "[UNIT][CATEGORY RESULT] PASS tests=3 failed=0"
 
 build_release
+build_test_provider
 sh scripts/native-tests.sh "$out" "$CARGO_TARGET_DIR/release/libautobricks_kpqc.rlib"
 
 OPENSSL_LIBDIR="$openssl_libdir" scripts/panic-gate.sh \

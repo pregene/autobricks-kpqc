@@ -19,20 +19,20 @@ The repository contains a Rust `cdylib` provider, pinned portable C reference
 implementations, an OpenSSL EVP benchmark and validation cases. The provider
 exposes every upstream parameter set: AIMer 128f/128s/192f/192s/256f/256s,
 HAETAE 2/3/5, NTRU+ 768/864/1152 and SMAUG-T 1/3/5/T.
-Version **1.0.7** tests TLS 1.3 mutual authentication with three ML-DSA
-profiles and all nine KpqC signature profiles. Each session requires
-`X25519MLKEM768` for key exchange. The [test report](REPORT.md) covers
-OpenSSL 3.5.10 and 3.6.5 in all four client/server combinations.
-Build from source to run the tests.
+Version **1.0.8** separates the production provider from the experimental
+TLS provider at compile time. Production retains all 16 EVP profiles,
+encrypted key storage and X.509 support. The nine private-use AIMer and
+HAETAE TLS schemes are available only in the isolated test build.
 
-The **v1.0.7** release includes `autobricks-kpqc-1.0.7-ubuntu-22.04.tar.gz`
-for Ubuntu 22.04 x86-64 development and integration testing. Verify the
-archive against the SHA-256 in the release notes. The enclosed README
-explains how to run the benchmark without root and install the module.
-Supply a shared OpenSSL installation separately. The extracted package
-passed all 16 profiles with OpenSSL 3.5.10 and 3.6.5.
-The [package report](REPORT.md#ubuntu-2204-amd64-package-verification)
-records the SHA-256 digest, installation checks and mTLS results.
+[Session tests](#version-108-mutual-tls-sessions) exercise ML-DSA-44,
+ML-DSA-65 and ML-DSA-87 with the OpenSSL default provider and require
+`X25519MLKEM768` in every TLS 1.3 session. The [test report](REPORT.md)
+records the four client/server combinations of OpenSSL 3.5.10 and 3.6.5.
+
+The Ubuntu 22.04 amd64 release archive is `autobricks-kpqc-1.0.8-ubuntu-22.04-amd64.tar.gz`.
+See the [installation and usage guide](package/README.md) and
+[package verification results](REPORT.md#108-package-verification).
+The host supplies OpenSSL separately.
 
 The initial implementation target is Linux x86-64 with OpenSSL 3.5 or later
 in the OpenSSL 3.x series. Support for another operating system,
@@ -194,12 +194,20 @@ OPENSSL_LIBDIR="$OPENSSL_PREFIX/lib"
 if [ -f "$OPENSSL_PREFIX/lib64/libcrypto.so" ]; then
     OPENSSL_LIBDIR="$OPENSSL_PREFIX/lib64"
 fi
-OPENSSL_DIR="$OPENSSL_PREFIX" OPENSSL_LIBDIR="$OPENSSL_LIBDIR" cargo build --release --locked
+OPENSSL_DIR="$OPENSSL_PREFIX" OPENSSL_LIBDIR="$OPENSSL_LIBDIR" cargo build --release --locked --no-default-features
 
-mkdir -p bin/providers
+mkdir -p bin/production/providers bin/providers
 cp bin/cargo/release/libautobricks_kpqc.so \
-    bin/providers/autobricks-kpqc.so
+    bin/production/providers/autobricks-kpqc.so
+scripts/provider-boundary.sh "$OPENSSL_PREFIX" "$OPENSSL_LIBDIR" \
+    bin/production/providers &&
+    cp bin/production/providers/autobricks-kpqc.so bin/providers/
 ```
+
+The boundary check requires Python 3, GNU coreutils and the matching
+libssl development files. It checks the module before copying it to
+the shared development path. Keep Cargo features disabled for production.
+`--all-features` includes the experimental module behavior.
 
 The Rust build artifact is
 `bin/cargo/release/libautobricks_kpqc.so`. OpenSSL resolves a provider by its
@@ -435,7 +443,7 @@ AIMer-128s have equal public key sizes.
 ### Installed module configuration
 
 For a versioned installation, the loader link `/usr/lib/autobricks-kpqc.so` resolves to
-`/usr/lib/autobricks/libautobricks_kpqc_1.0.7.so`. A component that loads it through an
+`/usr/lib/autobricks/libautobricks_kpqc_1.0.8.so`. A component that loads it through an
 OpenSSL configuration file keeps that configuration under
 `/etc/autobricks/kpqc/`. For example:
 
@@ -538,6 +546,8 @@ signed-message matrix from 56 to 252 rows.
 export KPQC_ARCHIVES
 scripts/validate.sh --openssl-prefix "$PREFIX35" --openssl-libdir "$LIB35" \
     --peer-prefix "$PREFIX36" --peer-libdir "$LIB36"
+scripts/check-provider-rebuild.sh "$PREFIX35" "$LIB35"
+scripts/check-provider-rebuild.sh "$PREFIX36" "$LIB36"
 scripts/sanitize.sh --openssl-prefix "$PREFIX35" --openssl-libdir "$LIB35"
 scripts/sanitize.sh --openssl-prefix "$PREFIX35" --openssl-libdir "$LIB35" --tsan
 scripts/sanitize.sh --openssl-prefix "$PREFIX36" --openssl-libdir "$LIB36"
@@ -550,7 +560,41 @@ libcrypto and provider version. The validator leaves the primary build in
 `bin/providers/` and `bin/bm-kpqc`. The deterministic KAT generator and fault
 injection controls are confined to test programs.
 
-### Version 1.0.7 mutual TLS sessions
+### Production package verification
+
+Run the commands below from the repository root on Ubuntu 22.04 amd64.
+Use a new output directory on a controlled build host. The default builder
+requires a clean commit. An explicit `--candidate` before the paths records
+an uncommitted development build for local validation.
+
+```sh
+set -eu
+: "${OUT:?Set OUT to a new absolute path outside the checkout}"
+package/build-production.sh "$PREFIX35" "$LIB35" "$OUT"
+version=$(cat VERSION)
+module="libautobricks_kpqc_${version}.so"
+sha256sum -c "$OUT/evidence/artifacts.sha256"
+cmp "$OUT/$module" bin/3.5.10/release/providers/autobricks-kpqc.so
+cmp "$OUT/bm-kpqc" bin/3.5.10/release/bm-kpqc
+dest=bin/ubuntu-22.04/amd64
+install -d "$dest"
+install -m 0644 "$OUT/$module" "$dest/"
+install -m 0755 "$OUT/bm-kpqc" "$dest/"
+(cd bin && sha256sum ubuntu-22.04/amd64/bm-kpqc \
+    "ubuntu-22.04/amd64/$module" > SHA256SUMS)
+python3 package/build-archive.py
+scripts/test-release.sh "$PREFIX35" "$LIB35" "$PREFIX36" "$LIB36"
+```
+
+Compare the independent build with the full validator's outputs before
+packaging. [DEPENDENCIES.md](DEPENDENCIES.md) pins the two binaries.
+[The package manifest](package/manifest.json) pins all archive members,
+including documentation and license digests. Review any discrepancy before
+changing either file. TC-046 checks the archive and runs the extracted
+binaries on both runtimes, including installation under a temporary root.
+No host installation is required.
+
+### Version 1.0.8 mutual TLS sessions
 
 Set `PREFIX35` and `PREFIX36` to OpenSSL installations with matching
 headers, shared libssl and libcrypto, and the OpenSSL executable. Run the
@@ -578,13 +622,22 @@ and client identities in a private temporary directory.
   chain, the expected handshake signatures and group, a verified
   `ping`/`pong` exchange and TLS shutdown.
 
-The harness opts into [provider TLS signature capabilities](https://docs.openssl.org/3.5/man7/provider-base/)
+For the nine KpqC profiles only, the harness loads a separate, non-distributable
+provider from `bin/<OpenSSL-version>/test-mtls/providers/`. Cargo builds it
+with `--no-default-features --features test-mtls` and a dedicated target directory.
+ML-DSA sessions and all identity issuance use the production module instead.
+The test harness opts into [provider TLS signature capabilities](https://docs.openssl.org/3.5/man7/provider-base/)
 via `OSSL_PROVIDER_load_ex` with `kpqc-test-mtls=yes`. The identifiers
 `0xFE40` through `0xFE48` are [private-use signature schemes](https://www.rfc-editor.org/rfc/rfc8446.html#section-4.2.3)
-assigned for these tests. They are absent on ordinary provider load.
+assigned for these tests. They are absent from the production binary, including
+explicit opt-in attempts. They are disabled by default in the test binary.
 Both endpoints must agree on the assignments in
-[mtls.h](src/provider/mtls.h). The tests establish local interoperability
-between these builds only.
+[mtls.h](src/test/provider/mtls.h). The tests establish local interoperability
+between these builds only. Never copy the test provider into `bin/providers/`,
+`build/` or an installation. TC-045 and TC-046 gate the production binary and
+package; a packaged module must reject private-use TLS schemes. For package
+ML-DSA checks use `scripts/mtls.py --production-only`. The earlier 1.0.7
+report covers a single module with optional registration.
 
 | Case | Combined result |
 | --- | --- |
@@ -592,11 +645,13 @@ between these builds only.
 | TC-042 · AIMer and HAETAE | 36 authenticated sessions |
 | TC-043 · Six rejection cases per profile and runtime pair | 288 rejected handshakes |
 | TC-044 · ML-DSA binary messages in both directions | 24,000 byte-for-byte matches |
+| TC-045 · Production and test activation | 12 load checks across both runtimes |
+| TC-046 · Extracted package | 12 ML-DSA sessions, 72 rejections and 24,000 messages |
 
 Each ML-DSA profile used a separate root, issuer, server and client
 certificate. Each of the four runtime pairs exchanged 1,000 requests and
 1,000 replies per profile after the initial ping and pong. The
-[per-profile results](REPORT.md#ml-dsa-certificate-and-message-results)
+[per-profile results](REPORT.md#108-mutual-tls)
 include OpenSSL security bits, certificate key and signature sizes, and
 the negotiated key exchange group.
 

@@ -38,7 +38,7 @@ export RUSTFLAGS="-C link-arg=-fsanitize=$mode"
 export SAN_FLAGS="$CFLAGS -no-pie"
 export ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 TSAN_OPTIONS=halt_on_error=1
 echo "TEST CATEGORY: TC-023 TC-031 SANITIZERS mode=$mode runtime=$runtime"
-cargo build
+cargo build --locked --no-default-features
 mkdir -p "$out/providers"
 cp "$CARGO_TARGET_DIR/debug/libautobricks_kpqc.so" "$out/providers/autobricks-kpqc.so"
 sh scripts/native-tests.sh "$out" "$CARGO_TARGET_DIR/debug/libautobricks_kpqc.rlib" "$option"

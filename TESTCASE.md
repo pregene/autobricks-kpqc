@@ -1,7 +1,7 @@
 # Autobricks KpqC Test Cases
 
 This document defines the complete functional and performance test scope for
-Autobricks KpqC 1.0.7. Test evidence and measured results are recorded in
+Autobricks KpqC 1.0.8. Test evidence and measured results are recorded in
 `REPORT.md`.
 
 ## Profile matrix
@@ -197,9 +197,9 @@ output and exit status. Exclude key bytes, passwords and secrets.
 | TC-039 | **Use certified keys in fresh processes.** Compare extracted and original SPKI. Verify a fresh signature and reject an altered message, or encapsulate and decapsulate using the restored recipient key. | Nine signing profiles and seven KEMs pass. Each KEM produces equal 32-byte secrets. Retain the operation rows. |
 | TC-040 | **Reject invalid chains and KEM signing.** Remove the intermediate, replace the trust anchor, advance the check time past leaf expiry and change a signature byte, one fault at a time. Attempt self-signing with each KEM. | 64 certificate verification failures and seven denied signing attempts. Record the per-profile rows and X509 summary. |
 
-## TLS 1.3 mutual authentication in 1.0.7
+## TLS 1.3 mutual authentication in 1.0.8
 
-Run the [session validator](README.md#version-107-mutual-tls-sessions) with
+Run the [session validator](README.md#version-108-mutual-tls-sessions) with
 both OpenSSL prefixes and their development libraries. Use isolated local
 processes, distinct keys and a single signature profile per chain. Keep
 the profile, both runtime versions, negotiated parameters, exchange result,
@@ -228,7 +228,41 @@ issuance rows, negotiated group, signature scheme, sizes, message counts
 and close result. A missing profile or runtime pair fails the run. For the
 two-runtime matrix expect 12 sessions and 24,000 verified binary messages.
 
+## Production/test provider boundary
+
+| Case | Procedure | Acceptance |
+| --- | --- | --- |
+| TC-045 | Build production with no features and a test provider with `test-mtls` in separate targets. Inspect native objects and modules; execute `scripts/provider-boundary.sh` on both runtimes. Exercise ordinary load, explicit opt-in and configuration activation in fresh contexts. | Production contains no test dispatch, state, code or markers; all three modes advertise zero private-use TLS schemes and reject selection. Test ordinary load remains disabled; test opt-in and config advertise exactly nine expected code points and accept selection. ML-DSA and X25519MLKEM768 continue to be available. Preserve all existing functional tests. |
+| TC-046 | Build and stage only reviewed production files; verify the archive with `scripts/verify-release-archive.py` and an independently reviewed manifest. Verify the extracted module again on both runtimes. | Exact allowlist, digests, symlinks and ELF inventory; repeat TC-045 production checks, all 16 EVP profiles and ML-DSA TC-041/043/044. No test provider or harness in the package. |
+
+For TC-045, run `scripts/check-provider-rebuild.sh PREFIX LIBDIR` for
+each supported installation. Require production to build without the test
+header even with `CARGO_FEATURE_TEST_MTLS=0` exported. The explicit test
+build must fail until the header is restored. Touching that header must
+rebuild only the test variant. Touching the shared entropy header and the
+AIMer adapter must rebuild both. Keep the native compile trace, symbol
+inventory, artifact digests and three load results for each variant.
+
+For TC-046, start with the validated Ubuntu amd64 artifacts, dependency
+table and reviewed `package/manifest.json`. Follow the
+[package procedure](README.md#production-package-verification).
+Require mode 0755 on directories and the benchmark, 0644 on other regular
+files and 0777 on the two relative symlinks. Require UID and GID zero.
+Reject a non-executable benchmark, writable provider, incorrect owner,
+stale link, duplicate, extra or missing member, hard link, changed content
+and test activation marker. Record each rejection, archive digest, runtime,
+banner and help checks, restoration, X.509 and session summaries. Require
+an empty alternate root after removal.
+
+TC-041 and TC-044 use production modules. TC-042 uses only the isolated test
+provider, with certificates issued by production. TC-043 keeps the six
+rejection scenarios for each corresponding variant. TC-042 is not a positive
+acceptance criterion for a distributed module. TC-045 and TC-046 are new
+case identifiers; TC-001 through TC-044 retain their existing meanings.
+
 ## Completion rule
 
-A full regression PASS requires TC-001 through TC-044 and every applicable
-profile. The focused `--mtls-only` result covers TC-041 through TC-044 only.
+A full regression PASS requires TC-001 through TC-045 and every applicable
+profile. A release additionally requires TC-046 for every distributed archive.
+The focused `--mtls-only` result covers TC-041 through TC-045 only;
+`--production-only` covers the ML-DSA subset (TC-041/043/044) only.

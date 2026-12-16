@@ -18,7 +18,9 @@ static void *fixture_alloc(size_t n, size_t size)
 #define malloc(n) fixture_alloc(1, n)
 #define calloc(n, size) fixture_alloc(n, size)
 #endif
+#define KPQC_TEST_MTLS 0
 #include "../provider/provider.c"
+#undef KPQC_TEST_MTLS
 #undef malloc
 #undef calloc
 static const struct profile *const profiles[] = {
