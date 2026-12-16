@@ -19,18 +19,20 @@ The repository contains a Rust `cdylib` provider, pinned portable C reference
 implementations, an OpenSSL EVP benchmark and validation cases. The provider
 exposes every upstream parameter set: AIMer 128f/128s/192f/192s/256f/256s,
 HAETAE 2/3/5, NTRU+ 768/864/1152 and SMAUG-T 1/3/5/T.
-Version **1.0.4** passed public-key exchange and key-pair consistency tests
-on Linux x86-64 with OpenSSL 3.5.10 and 3.6.5. The [test report](REPORT.md)
-records 1,600 direct adapter vectors per build, four ordered runtime pairs,
-56 routine signed-message exchanges and a separate exhaustive run of 252.
-The two benchmarks contain 32,000 measured samples in total.
+Version **1.0.7** tests TLS 1.3 mutual authentication with three ML-DSA
+profiles and all nine KpqC signature profiles. Each session requires
+`X25519MLKEM768` for key exchange. The [test report](REPORT.md) covers
+OpenSSL 3.5.10 and 3.6.5 in all four client/server combinations.
+Build from source to run the tests.
 
-The **v1.0.4** release includes `autobricks-kpqc-1.0.4-ubuntu-22.04.tar.gz`
+The **v1.0.7** release includes `autobricks-kpqc-1.0.7-ubuntu-22.04.tar.gz`
 for Ubuntu 22.04 x86-64 development and integration testing. Verify the
 archive against the SHA-256 in the release notes. The enclosed README
 explains how to run the benchmark without root and install the module.
 Supply a shared OpenSSL installation separately. The extracted package
 passed all 16 profiles with OpenSSL 3.5.10 and 3.6.5.
+The [package report](REPORT.md#ubuntu-2204-amd64-package-verification)
+records the SHA-256 digest, installation checks and mTLS results.
 
 The initial implementation target is Linux x86-64 with OpenSSL 3.5 or later
 in the OpenSSL 3.x series. Support for another operating system,
@@ -44,15 +46,14 @@ operations through public OpenSSL EVP and provider APIs. Algorithm-specific
 code remains behind separate adapters so that upstream formats, constants and
 return conventions do not leak into the provider dispatch layer.
 
-The first release is limited to ephemeral in-memory keys and raw public-key
-exchange. Certificate issuance, PKI integration, TLS negotiation, ASN.1
-object identifiers, persistent private-key storage and hardware-backed key
-isolation are outside this component's current scope.
+AIMer and HAETAE can sign certificates. All 16 profiles can appear as
+subject public keys. The tests exercise OpenSSL locally. Autobricks PKI
+integration and hardware key isolation are outside the
+verified scope.
 
-Private key material belongs to provider-owned key objects. Public key export
-is required for interoperability tests; private-key export is prohibited.
-Unknown algorithm names and mismatched key or operation profiles must be
-rejected rather than mapped to a default.
+The provider permits raw public-key exchange and encrypted private-key
+backups. It rejects raw private-key transfer through EVP parameters and
+plaintext private-key output. Unknown names and mismatched profiles fail.
 
 ## Source provenance
 
@@ -188,9 +189,12 @@ prefix; do not point it at the system OpenSSL 3.0 installation.
 ### Build from source
 
 ```bash
-OPENSSL_PREFIX=<openssl-3.5-prefix>
-
-OPENSSL_DIR="$OPENSSL_PREFIX" cargo build --release
+OPENSSL_PREFIX="<absolute-openssl-prefix>"
+OPENSSL_LIBDIR="$OPENSSL_PREFIX/lib"
+if [ -f "$OPENSSL_PREFIX/lib64/libcrypto.so" ]; then
+    OPENSSL_LIBDIR="$OPENSSL_PREFIX/lib64"
+fi
+OPENSSL_DIR="$OPENSSL_PREFIX" OPENSSL_LIBDIR="$OPENSSL_LIBDIR" cargo build --release --locked
 
 mkdir -p bin/providers
 cp bin/cargo/release/libautobricks_kpqc.so \
@@ -206,13 +210,13 @@ an installation directory.
 ### Load and inspect a development build
 
 ```bash
-LD_LIBRARY_PATH="$OPENSSL_PREFIX/lib" \
+LD_LIBRARY_PATH="$OPENSSL_LIBDIR" \
     "$OPENSSL_PREFIX/bin/openssl" list -providers \
     -provider-path ./bin/providers \
     -provider default \
     -provider autobricks-kpqc
 
-LD_LIBRARY_PATH="$OPENSSL_PREFIX/lib" \
+LD_LIBRARY_PATH="$OPENSSL_LIBDIR" \
     "$OPENSSL_PREFIX/bin/openssl" list -key-managers \
     -provider-path ./bin/providers \
     -provider default \
@@ -229,7 +233,7 @@ built module and exercises key generation plus every signature and KEM
 operation through EVP:
 
 ```bash
-LD_LIBRARY_PATH="$OPENSSL_PREFIX/lib" \
+LD_LIBRARY_PATH="$OPENSSL_LIBDIR" \
     bin/bm-kpqc \
     --provider-path ./bin/providers \
     --samples 1000
@@ -290,11 +294,123 @@ be checked and all EVP, key and provider objects must be released. The complete
 checked call sequences are implemented in
 [`benchmark/bm_kpqc.c`](benchmark/bm_kpqc.c).
 
-Current KpqC keys are ephemeral provider-owned objects. The KpqC algorithms do
-not yet provide ASN.1/OID encoding, persistent private-key files, KpqC X.509
-certificates or TLS negotiation. The RSA/X.509 case in
-`scripts/identity-integration.sh` is explicitly an interoperability test using
-OpenSSL's default provider; it does not represent a KpqC certificate.
+### Save a key and issue a KpqC certificate
+
+After the source build, set `OPENSSL_PREFIX` and `OPENSSL_LIBDIR` to the
+absolute paths of the selected installation and its `lib` or `lib64` directory.
+Set `KPQC_PASSFILE` to an absolute path to a protected, nonempty test
+passphrase file outside the checkout. Run this example from the repository
+root. It prints the path to a private temporary directory and leaves the
+test files there for inspection. Remove the directory after use.
+Use separate protected credentials for real identities.
+
+```bash
+(
+    set -eu
+    umask 077
+    module_dir="$PWD/bin/providers"
+    export LD_LIBRARY_PATH="$OPENSSL_LIBDIR"
+    kpqc_openssl() {
+        operation=$1
+        shift
+        "$OPENSSL_PREFIX/bin/openssl" "$operation" -provider-path "$module_dir" \
+            -provider default -provider autobricks-kpqc "$@"
+    }
+    demo_dir=$(mktemp -d)
+    printf 'Test files in %s\n' "$demo_dir"
+    cd "$demo_dir"
+    kpqc_openssl genpkey -algorithm AIMer-128f -aes-256-cbc \
+        -pass "file:$KPQC_PASSFILE" -out issuer.key
+    kpqc_openssl req -new -x509 -config /dev/null -key issuer.key \
+        -passin "file:$KPQC_PASSFILE" -subj /CN=TestRoot -days 2 \
+        -addext 'basicConstraints=critical,CA:TRUE,pathlen:0' \
+        -addext 'keyUsage=critical,keyCertSign,cRLSign' \
+        -addext 'subjectKeyIdentifier=hash' -out root.pem
+
+    kpqc_openssl genpkey -algorithm NTRUplus-768 -aes-256-cbc \
+        -pass "file:$KPQC_PASSFILE" -out recipient.key
+    kpqc_openssl pkey -in recipient.key -passin "file:$KPQC_PASSFILE" \
+        -pubout -out recipient.pub
+    kpqc_openssl pkey -pubin -in recipient.pub -pubout -outform DER -out recipient.der
+    printf '%s\n' 'basicConstraints=critical,CA:FALSE' \
+        'keyUsage=critical,keyEncipherment' 'subjectKeyIdentifier=hash' \
+        'authorityKeyIdentifier=keyid:always' > leaf.ext
+    kpqc_openssl x509 -new -force_pubkey recipient.pub -subj /CN=Recipient \
+        -CA root.pem -CAkey issuer.key -passin "file:$KPQC_PASSFILE" \
+        -days 1 -set_serial 2 -extfile leaf.ext -out leaf.pem
+    kpqc_openssl verify -x509_strict -check_ss_sig -no-CApath -no-CAstore \
+        -CAfile root.pem leaf.pem
+    kpqc_openssl x509 -in leaf.pem -pubkey -noout -out verified.pub
+    cmp recipient.pub verified.pub
+)
+```
+
+Expect `leaf.pem: OK` and a successful public-key comparison. The CA signs
+the recipient's public key. A KEM key can receive an encapsulated secret
+but cannot sign a certificate. To exercise a full chain with an intermediate
+and use the certified keys in new processes, run the following command.
+
+```bash
+LD_LIBRARY_PATH="$OPENSSL_LIBDIR" python3 scripts/x509.py \
+    "$OPENSSL_PREFIX/bin/openssl" "$PWD/bin/providers"
+```
+
+The runner verifies each chain with an explicit root, an untrusted
+intermediate, `-x509_strict` and `-check_ss_sig`. It compares the extracted
+key with the issued key and tests signing or KEM agreement. See
+[OpenSSL chain verification](https://docs.openssl.org/3.5/man3/X509_verify_cert/)
+and [the test cases](TESTCASE.md#key-persistence-and-x509-in-106).
+The RSA controls in `scripts/identity-integration.sh` run separately.
+
+### Key formats and object identifiers
+
+Load both `default` and `autobricks-kpqc`. The provider registers fixed
+UUID-derived **project OIDs** with [OpenSSL core](https://docs.openssl.org/3.5/man7/provider-base/).
+These identifiers and private-key octets are specific to this project.
+Other implementations may use different values. Signature profiles use
+the same identifier for keys and signatures without a separate digest.
+The AlgorithmIdentifier parameters are absent.
+
+| Profile | OID |
+| --- | --- |
+| AIMer-128f | `2.25.249012949498151718687406030027143536885` |
+| AIMer-128s | `2.25.117300617404156190652381654241624795335` |
+| AIMer-192f | `2.25.180318010784698441080183884982849806641` |
+| AIMer-192s | `2.25.107477238221580033970125932360291402414` |
+| AIMer-256f | `2.25.234091591475286152263114844270776011538` |
+| AIMer-256s | `2.25.76632487146644348112929223157938010037` |
+| HAETAE-2 | `2.25.297022248909685201063049016484238940695` |
+| HAETAE-3 | `2.25.249922638497299724414229362041546502109` |
+| HAETAE-5 | `2.25.132653362242715719204231207966011488710` |
+| NTRUplus-768 | `2.25.287431415315875081757409558873496330677` |
+| NTRUplus-864 | `2.25.29504217766179498897147952629189904675` |
+| NTRUplus-1152 | `2.25.178363551425685877422191235452051999851` |
+| SMAUG-T-1 | `2.25.112694040681015554558287602105911079134` |
+| SMAUG-T-3 | `2.25.187058448146713573675380596049258285583` |
+| SMAUG-T-5 | `2.25.117884933180477720839423940030350599339` |
+| SMAUG-T-T | `2.25.106232595772579245367066492180577726968` |
+
+- Public keys use SubjectPublicKeyInfo (SPKI) with the raw public key in a
+  byte-aligned BIT STRING. Both DER and PEM (`PUBLIC KEY`) are available.
+- For private output, select `EncryptedPrivateKeyInfo`, AES-256-CBC and a
+  nonempty passphrase. The encoder writes encrypted PKCS#8 in DER or PEM
+  (`ENCRYPTED PRIVATE KEY`). The tested PBES2 envelope uses PBKDF2 with
+  HMAC-SHA256, 600,000 iterations and a fresh 16-byte salt.
+- The inner PrivateKeyInfo OCTET STRING holds the fixed-length public key,
+  private key and a 32-byte SHA-256 checksum over the decimal dotted OID
+  in ASCII without a terminator followed by both keys in that order.
+  The checksum detects corruption. It cannot authenticate a backup.
+- Restore only trusted, access-controlled backups. OpenSSL unwraps the PEM
+  and encryption layers before passing the inner DER to the KpqC decoder.
+  Direct input of that plaintext inner structure is possible. Applications
+  requiring encryption on input must enforce the outer format themselves.
+  Restoration checks the profile, encoding, checksum and key pair. A full
+  pair check needs entropy.
+
+See [the C round-trip example](src/test/persistence.c) for passphrase
+handling and encrypted DER output with the OpenSSL
+[encoder](https://docs.openssl.org/3.5/man7/provider-encoder/) and
+[decoder](https://docs.openssl.org/3.5/man7/provider-decoder/) APIs.
 
 ### Key validation and exchange
 
@@ -318,8 +434,8 @@ AIMer-128s have equal public key sizes.
 
 ### Installed module configuration
 
-The installed loader link `/usr/lib/autobricks-kpqc.so` resolves to
-`/usr/lib/autobricks/libautobricks_kpqc_1.0.4.so`. A component that loads it through an
+For a versioned installation, the loader link `/usr/lib/autobricks-kpqc.so` resolves to
+`/usr/lib/autobricks/libautobricks_kpqc_1.0.7.so`. A component that loads it through an
 OpenSSL configuration file keeps that configuration under
 `/etc/autobricks/kpqc/`. For example:
 
@@ -345,7 +461,7 @@ Select that file explicitly for a process and verify the loaded provider:
 
 ```bash
 OPENSSL_CONF=/etc/autobricks/kpqc/openssl.cnf \
-LD_LIBRARY_PATH="$OPENSSL_PREFIX/lib" \
+LD_LIBRARY_PATH="$OPENSSL_LIBDIR" \
     "$OPENSSL_PREFIX/bin/openssl" list -providers
 ```
 
@@ -363,7 +479,8 @@ tests and public EVP integration tests. Verification must cover:
 - key generation and public-key export and import;
 - signature generation, public-only verification and tamper rejection;
 - encapsulation, decapsulation, shared-secret agreement and malformed input;
-- denial of private-key export;
+- denial of raw and unencrypted private-key export;
+- encrypted PEM and DER recovery, OID checks and KpqC certificate paths;
 - entropy failure, allocation failure and cleanup paths;
 - independent concurrent operation contexts; and
 - the exact OpenSSL header and runtime versions selected for the test.
@@ -412,8 +529,9 @@ Without the directory, TC-014 reports BLOCKED even if the local KATs pass.
 file, hash and case count.
 
 For the full runtime matrix set `PREFIX35` and `PREFIX36` to the installation
-prefixes and `LIB35` and `LIB36` to their actual library directories. Run
-from the project root. Use `--exhaustive` on the validator to expand the
+prefixes and `LIB35` and `LIB36` to their actual library directories.
+With `--peer-prefix`, the validator runs the certificate suite in both
+local and both cross-version directions. Run from the project root. Use `--exhaustive` on the validator to expand the
 signed-message matrix from 56 to 252 rows.
 
 ```sh
@@ -431,6 +549,72 @@ executables and Cargo targets. Each child checks its headers, loaded
 libcrypto and provider version. The validator leaves the primary build in
 `bin/providers/` and `bin/bm-kpqc`. The deterministic KAT generator and fault
 injection controls are confined to test programs.
+
+### Version 1.0.7 mutual TLS sessions
+
+Set `PREFIX35` and `PREFIX36` to OpenSSL installations with matching
+headers, shared libssl and libcrypto, and the OpenSSL executable. Run the
+focused session tests from the repository root.
+
+```sh
+scripts/validate.sh --mtls-only --openssl-prefix "$PREFIX35" \
+    --peer-prefix "$PREFIX36"
+```
+
+Omit `--peer-prefix` to test just the selected runtime. The script builds
+the module and test endpoints. Each endpoint runs in a separate process
+on a local socket pair. The test creates fresh root, intermediate, server
+and client identities in a private temporary directory.
+
+- **Authentication** uses one signature profile throughout each chain and
+  for both TLS CertificateVerify signatures. The default provider supplies
+  ML-DSA-44, ML-DSA-65 and ML-DSA-87. The KpqC provider supplies AIMer
+  and HAETAE.
+- **Key exchange** uses the OpenSSL hybrid group `X25519MLKEM768`.
+  No classical fallback is permitted. NTRU+ and SMAUG-T remain separate
+  EVP KEM tests.
+- **Acceptance** requires strict path validation on both sides, expected
+  DNS subject alternative names, key and signature OIDs throughout each
+  chain, the expected handshake signatures and group, a verified
+  `ping`/`pong` exchange and TLS shutdown.
+
+The harness opts into [provider TLS signature capabilities](https://docs.openssl.org/3.5/man7/provider-base/)
+via `OSSL_PROVIDER_load_ex` with `kpqc-test-mtls=yes`. The identifiers
+`0xFE40` through `0xFE48` are [private-use signature schemes](https://www.rfc-editor.org/rfc/rfc8446.html#section-4.2.3)
+assigned for these tests. They are absent on ordinary provider load.
+Both endpoints must agree on the assignments in
+[mtls.h](src/provider/mtls.h). The tests establish local interoperability
+between these builds only.
+
+| Case | Combined result |
+| --- | --- |
+| TC-041 · ML-DSA | 12 authenticated sessions |
+| TC-042 · AIMer and HAETAE | 36 authenticated sessions |
+| TC-043 · Six rejection cases per profile and runtime pair | 288 rejected handshakes |
+| TC-044 · ML-DSA binary messages in both directions | 24,000 byte-for-byte matches |
+
+Each ML-DSA profile used a separate root, issuer, server and client
+certificate. Each of the four runtime pairs exchanged 1,000 requests and
+1,000 replies per profile after the initial ping and pong. The
+[per-profile results](REPORT.md#ml-dsa-certificate-and-message-results)
+include OpenSSL security bits, certificate key and signature sizes, and
+the negotiated key exchange group.
+
+### Version 1.0.6 results
+
+| Test | OpenSSL 3.5.10 | OpenSSL 3.6.5 |
+| --- | ---: | ---: |
+| TC-034–036 · public and encrypted private round trips, including rejection tests | 32/32 | 32/32 |
+| TC-037 · root and intermediate certificates | 9 + 9 | 9 + 9 |
+| TC-038–039 · verified leaves and certified-key operations | 16/16 | 16/16 |
+| TC-040 · invalid chains rejected | 64/64 | 64/64 |
+| TC-040 · KEM signing attempts rejected | 7/7 | 7/7 |
+| TC-024 · benchmark samples | 16,000 | 16,000 |
+
+The original and restored leaf certificates verified on both runtimes.
+Separate runs also verified credentials written by the other runtime in
+both directions. See the [1.0.6 report](REPORT.md#version-106-result)
+for the runtime matrix, detector startup retries and operation timings.
 
 ### Version 1.0.4 results
 

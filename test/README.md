@@ -35,5 +35,16 @@
 | TC-031 | Run scripts/sanitize.sh with --tsan on the TC-030 workloads. | [Acceptance cases](../TESTCASE.md) |
 | TC-032 | Run scripts/validate.sh with --peer-prefix. | [Acceptance cases](../TESTCASE.md) |
 | TC-033 | Exercise the two signers per KEM in the README table on each runtime pair. | [Acceptance cases](../TESTCASE.md) |
+| TC-034 | Round-trip public keys and profile OIDs. | [Acceptance cases](../TESTCASE.md#key-persistence-and-x509-in-106) |
+| TC-035 | Restore encrypted private keys. | [Acceptance cases](../TESTCASE.md#key-persistence-and-x509-in-106) |
+| TC-036 | Reject invalid keys and unsafe exports. | [Acceptance cases](../TESTCASE.md#key-persistence-and-x509-in-106) |
+| TC-037 | Issue KpqC CA certificates. | [Acceptance cases](../TESTCASE.md#key-persistence-and-x509-in-106) |
+| TC-038 | Verify three-certificate paths. | [Acceptance cases](../TESTCASE.md#key-persistence-and-x509-in-106) |
+| TC-039 | Use certified keys in fresh processes. | [Acceptance cases](../TESTCASE.md#key-persistence-and-x509-in-106) |
+| TC-040 | Reject invalid chains and KEM signing. | [Acceptance cases](../TESTCASE.md#key-persistence-and-x509-in-106) |
+| TC-041 | ML-DSA mutual TLS sessions. | [Acceptance cases](../TESTCASE.md#tls-13-mutual-authentication-in-107) |
+| TC-042 | KpqC mutual TLS sessions. | [Acceptance cases](../TESTCASE.md#tls-13-mutual-authentication-in-107) |
+| TC-043 | Reject invalid credentials, incorrect OIDs and classical-only key exchange. | [Acceptance cases](../TESTCASE.md#tls-13-mutual-authentication-in-107) |
+| TC-044 | Verify binary traffic in both directions for all three ML-DSA profiles. | [Acceptance cases](../TESTCASE.md#tc-044--ml-dsa-bidirectional-application-messages) |
 
-[TESTCASE.md](../TESTCASE.md) defines the current acceptance criteria for all 33 cases.
+[TESTCASE.md](../TESTCASE.md) defines the current acceptance criteria for all 44 cases.

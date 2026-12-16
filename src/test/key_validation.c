@@ -172,7 +172,7 @@ int main(int argc, char **argv)
     OSSL_PROVIDER *def = OSSL_PROVIDER_load(NULL, "default");
     OSSL_PROVIDER *mod = OSSL_PROVIDER_load(NULL, "autobricks-kpqc");
     REQUIRE(def && mod);
-    struct provider_context provider = {NULL, provide, release};
+    struct provider_context provider = {.get_entropy = provide, .cleanup_entropy = release};
     for (size_t i = 0; i < sizeof(profiles) / sizeof(*profiles); ++i) {
         alarm(20);
         const struct profile *p = profiles[i];

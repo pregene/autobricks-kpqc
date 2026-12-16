@@ -3,9 +3,12 @@ set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 project_dir=$(CDPATH= cd -- "$script_dir/.." && pwd)
+building_peer=${KPQC_BUILDING_PEER:-}
+unset KPQC_BUILDING_PEER
 peer=
 peer_libdir=
 exhaustive=
+mtls_only=
 openssl_prefix=
 openssl_libdir=${OPENSSL_LIBDIR:-}
 
@@ -13,6 +16,7 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --peer-prefix) peer=$2; shift 2 ;;
         --peer-libdir) peer_libdir=$2; shift 2 ;;
+        --mtls-only) mtls_only=--mtls-only; shift ;;
         --exhaustive) exhaustive=--exhaustive; shift ;;
         --openssl-prefix)
             [ "$#" -ge 2 ] || exit 2
@@ -72,7 +76,8 @@ if [ -n "$peer" ]; then
         fi
     fi
     peer_version=$(LD_LIBRARY_PATH="$peer_libdir" "$peer/bin/openssl" version | cut -d' ' -f2)
-    scripts/validate.sh --openssl-prefix "$peer" --openssl-libdir "$peer_libdir"
+    KPQC_BUILDING_PEER=1 scripts/validate.sh --openssl-prefix "$peer" \
+        --openssl-libdir "$peer_libdir" $mtls_only
 fi
 export OPENSSL_DIR="$openssl_prefix" OPENSSL_LIBDIR="$openssl_libdir"
 export CARGO_TARGET_DIR="$out/cargo"
@@ -80,6 +85,48 @@ echo "TEST CATEGORY: TC-001 TC-013 BUILD ENVIRONMENT"
 LD_LIBRARY_PATH="$openssl_libdir" "$openssl_prefix/bin/openssl" version -a
 cc --version | head -n1
 rustc --version
+build_release()
+{
+    echo "============================================================"
+    echo "TEST CATEGORY: PROVIDER BUILD AND DISCOVERY"
+    echo "TC-003 provider build, loading and discovery"
+    echo "============================================================"
+    OPENSSL_DIR="$openssl_prefix" OPENSSL_LIBDIR="$openssl_libdir" \
+        LD_LIBRARY_PATH="$openssl_libdir" cargo build --release
+
+    mkdir -p bin/providers "$out/providers"
+    cp "$CARGO_TARGET_DIR/release/libautobricks_kpqc.so" "$out/providers/autobricks-kpqc.so"
+    cp "$out/providers/autobricks-kpqc.so" bin/providers/
+    sha256sum "$out/providers/autobricks-kpqc.so"
+
+    version=$(cat VERSION)
+    cc -std=c11 -D_POSIX_C_SOURCE=200809L \
+        -DAUTOBRICKS_KPQC_VERSION="$version" -Wall -Wextra -Werror \
+        -I"$openssl_prefix/include" benchmark/bm_kpqc.c \
+        -L"$openssl_libdir" -lcrypto -ldl -pthread -o bin/bm-kpqc
+
+    cp bin/bm-kpqc "$out/"
+}
+
+run_mtls()
+{
+    if [ "$building_peer" = 1 ]; then
+        return 0
+    fi
+    set -- "$out" "$openssl_libdir" "$runtime"
+    if [ -n "$peer" ]; then
+        set -- "$@" "$project_dir/bin/$peer_version/release" "$peer_libdir" "$peer_version"
+    fi
+    python3 scripts/mtls.py "$openssl_prefix/bin/openssl" "$@"
+}
+
+if [ -n "$mtls_only" ]; then
+    build_release
+    sh scripts/native-tests.sh "$out" "" --mtls-only
+    run_mtls
+    exit 0
+fi
+
 scripts/kat.sh
 
 echo "============================================================"
@@ -116,25 +163,7 @@ run_unit_test \
     "entropy failure propagation without partial success"
 echo "[UNIT][CATEGORY RESULT] PASS tests=3 failed=0"
 
-echo "============================================================"
-echo "TEST CATEGORY: PROVIDER BUILD AND DISCOVERY"
-echo "TC-003 provider build, loading and discovery"
-echo "============================================================"
-OPENSSL_DIR="$openssl_prefix" OPENSSL_LIBDIR="$openssl_libdir" \
-    LD_LIBRARY_PATH="$openssl_libdir" cargo build --release
-
-mkdir -p bin/providers "$out/providers"
-cp "$CARGO_TARGET_DIR/release/libautobricks_kpqc.so" "$out/providers/autobricks-kpqc.so"
-cp "$out/providers/autobricks-kpqc.so" bin/providers/
-sha256sum "$out/providers/autobricks-kpqc.so"
-
-version=$(cat VERSION)
-cc -std=c11 -D_POSIX_C_SOURCE=200809L \
-    -DAUTOBRICKS_KPQC_VERSION="$version" -Wall -Wextra -Werror \
-    -I"$openssl_prefix/include" benchmark/bm_kpqc.c \
-    -L"$openssl_libdir" -lcrypto -ldl -pthread -o bin/bm-kpqc
-
-cp bin/bm-kpqc "$out/"
+build_release
 sh scripts/native-tests.sh "$out" "$CARGO_TARGET_DIR/release/libautobricks_kpqc.rlib"
 
 OPENSSL_LIBDIR="$openssl_libdir" scripts/panic-gate.sh \
@@ -158,6 +187,20 @@ echo "TC-025 through TC-027"
 echo "============================================================"
 scripts/identity-integration.sh --openssl-prefix "$openssl_prefix" \
     --openssl-libdir "$openssl_libdir"
+
+LD_LIBRARY_PATH="$openssl_libdir" python3 scripts/x509.py \
+    "$openssl_prefix/bin/openssl" "$out/providers"
+if [ -n "$peer" ]; then
+    echo "TEST CATEGORY: TC-037 TC-038 TC-039 TC-040 CROSS-RUNTIME CERTIFICATES"
+    peer_modules="$project_dir/bin/$peer_version/release/providers"
+    LD_LIBRARY_PATH="$openssl_libdir" python3 scripts/x509.py \
+        "$openssl_prefix/bin/openssl" "$out/providers" \
+        --reader "$peer/bin/openssl" "$peer_modules" "$peer_libdir"
+    LD_LIBRARY_PATH="$peer_libdir" python3 scripts/x509.py \
+        "$peer/bin/openssl" "$peer_modules" \
+        --reader "$openssl_prefix/bin/openssl" "$out/providers" "$openssl_libdir"
+fi
+run_mtls
 
 OPENSSL_LIBDIR="$openssl_libdir" \
     timeout 180 scripts/concurrency.sh "$project_dir/bin/providers"

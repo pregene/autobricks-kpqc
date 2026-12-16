@@ -1,5 +1,621 @@
 # Autobricks KpqC Test Report
 
+## Version 1.0.7 result
+
+**PASS for TC-001 through TC-044** on 2026-12-16 (Asia/Seoul).
+The focused [mutual TLS run](README.md#version-107-mutual-tls-sessions)
+completed 48 fresh authenticated sessions and rejected all 288 negative
+cases. The [release archive](#ubuntu-2204-amd64-package-verification)
+passed separate package checks. The run excludes external PKI,
+application authorization, deployment and session resumption.
+
+### ML-DSA certificate and message results
+
+**All three ML-DSA profiles passed.** OpenSSL 3.5.10 issued a separate
+root CA, intermediate CA, server certificate and client certificate per
+profile, for 12 certificates and 12 distinct key pairs. Each set was used
+in all four OpenSSL server/client combinations. Both peers authenticated
+the chain and checked the leaf key's security bits, public key length and
+certificate signature length. These sessions used ordinary provider loading
+with the default provider supplying ML-DSA.
+
+| Certificate profile | NIST category | OpenSSL security bits | Public key bytes | Signature bytes | Key and signature OID |
+| --- | ---: | ---: | ---: | ---: | --- |
+| ML-DSA-44 | 2 | 128 | 1,312 | 2,420 | `2.16.840.1.101.3.4.3.17` |
+| ML-DSA-65 | 3 | 192 | 1,952 | 3,309 | `2.16.840.1.101.3.4.3.18` |
+| ML-DSA-87 | 5 | 256 | 2,592 | 4,627 | `2.16.840.1.101.3.4.3.19` |
+
+The suffixes identify parameter sets. The security-bit column records
+`EVP_PKEY_get_security_bits` for the peer signing key. The categories
+and expected byte lengths follow [FIPS 204, Table 2](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.204.pdf#page=25).
+Lengths exclude ASN.1 and PEM framing.
+
+| Profile | Negotiated key exchange | Sessions | Client → server | Server → client | Negative tests |
+| --- | --- | ---: | ---: | ---: | ---: |
+| ML-DSA-44 | `X25519MLKEM768` | 4/4 | 4,000/4,000 | 4,000/4,000 | 24/24 rejected |
+| ML-DSA-65 | `X25519MLKEM768` | 4/4 | 4,000/4,000 | 4,000/4,000 | 24/24 rejected |
+| ML-DSA-87 | `X25519MLKEM768` | 4/4 | 4,000/4,000 | 4,000/4,000 | 24/24 rejected |
+
+TC-044 verified **24,000 binary messages and 104,529,600 payload bytes**
+with zero mismatches. After the initial ping and pong, each session carried
+1,000 requests and 1,000 replies. Each direction sent 200 messages of each
+size (16, 256, 1,024, 4,096 and 16,385 bytes). Receivers independently
+constructed the expected bytes using direction and sequence number,
+reassembled short reads and checked every byte. Totals exclude ping and
+pong, TLS framing, handshakes and the separate negative cases.
+
+### TLS 1.3 key exchange
+
+Both endpoints reported **`X25519MLKEM768` in all 48 authenticated sessions**.
+This [OpenSSL hybrid group](https://docs.openssl.org/3.5/man3/SSL_CTX_set1_curves/)
+combines X25519 (ECDH) with ML-KEM-768 (post-quantum key encapsulation).
+The [session test](src/test/mtls.c) checked the negotiated group with
+`SSL_get0_group_name()` on both peers after each successful handshake.
+
+| OpenSSL server | OpenSSL client | Negotiated key exchange | Sessions |
+| --- | --- | --- | ---: |
+| 3.5.10 | 3.5.10 | `X25519MLKEM768` | 12/12 |
+| 3.5.10 | 3.6.5 | `X25519MLKEM768` | 12/12 |
+| 3.6.5 | 3.5.10 | `X25519MLKEM768` | 12/12 |
+| 3.6.5 | 3.6.5 | `X25519MLKEM768` | 12/12 |
+
+Each pairing used three ML-DSA, six AIMer and three HAETAE profiles for
+certificate and handshake signatures. The key exchange group stayed the
+same across all profiles. TC-043 rejected all 48 attempts offering only
+X25519. These sessions did not negotiate NTRU+ or SMAUG-T.
+
+### Environment and checks
+
+- Ubuntu 22.04.5 LTS under WSL2, x86-64, Core i9-13900F, GCC 11.4.0
+  and Rust 1.89.0. The runner built separate binaries for OpenSSL
+  3.5.10 and 3.6.5. Both endpoints checked their headers, runtime and
+  provider version. Both release modules had SHA-256
+  `1fd0860c2ca786282230e38e7179ba1915ca051bd496702b343e4632897004ed`.
+- The primary OpenSSL CLI created a fresh root, issuing CA and distinct
+  server and client keys per profile. Each process loaded its own leaf
+  and encrypted key, sent its leaf and intermediate, and trusted only
+  the configured root. The harness used a local socket pair with no
+  public listener.
+- Each process required TLS 1.3, a three-certificate verified path,
+  the peer's DNS SAN and the selected public-key and signature OIDs at
+  every depth. Both checked the peer's CertificateVerify scheme.
+  All 48 sessions used the cipher suite `TLS_AES_256_GCM_SHA384`,
+  transferred the exact ping and pong records, and completed TLS shutdown.
+- OpenSSL supplied ML-DSA and the hybrid group. KpqC supplied AIMer and
+  HAETAE through explicitly enabled private-use signature schemes.
+  Ordinary provider loading on both runtimes left those schemes absent
+  from the TLS signature list.
+
+| Case | Scope | Result |
+| --- | --- | ---: |
+| TC-041 | ML-DSA-44, ML-DSA-65 and ML-DSA-87 across four ordered runtime pairs | 12/12 |
+| TC-042 | Six AIMer profiles and three HAETAE profiles across the same pairs | 36/36 |
+| TC-043 | Client certificate absent | 48/48 rejected |
+| TC-043 | Server distrusts client root | 48/48 rejected |
+| TC-043 | Client distrusts server root | 48/48 rejected |
+| TC-043 | Client expects a different server DNS name | 48/48 rejected |
+| TC-043 | Client offers X25519 alone | 48/48 rejected |
+| TC-043 | Server requires a different certificate algorithm OID | 48/48 rejected |
+| TC-044 | ML-DSA request and reply payloads across the 12 sessions | 24,000/24,000 |
+
+A negative case required the expected TLS or X.509 error at the rejecting
+endpoint. A child crash, an unavailable algorithm or an arbitrary failed
+connection could not satisfy that check. The OID check ran during chain
+verification and preserved all standard verification failures.
+
+### Elapsed time per successful session
+
+Values are milliseconds. Column headings identify **server / client**.
+Each cell measures one fresh process pair from launch through key loading,
+handshake, data exchange, shutdown and process exit. Issuance is excluded.
+The mean uses the four runtime pairings. These are functional run timings
+with a single observation per cell. They cannot isolate signing cost or
+predict network latency.
+
+| Signature profile | 3.5 / 3.5 | 3.5 / 3.6 | 3.6 / 3.5 | 3.6 / 3.6 | Mean |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ML-DSA-44 | 43.876 | 42.386 | 42.302 | 45.029 | 43.398 |
+| ML-DSA-65 | 44.366 | 41.571 | 44.673 | 45.241 | 43.963 |
+| ML-DSA-87 | 45.087 | 47.355 | 42.842 | 43.044 | 44.582 |
+| AIMer-128f | 63.005 | 63.465 | 62.405 | 62.304 | 62.795 |
+| AIMer-128s | 127.181 | 124.674 | 126.907 | 126.442 | 126.301 |
+| AIMer-192f | 80.947 | 80.668 | 81.036 | 81.189 | 80.960 |
+| AIMer-192s | 264.831 | 261.530 | 263.869 | 262.135 | 263.091 |
+| AIMer-256f | 112.647 | 119.799 | 109.260 | 112.977 | 113.671 |
+| AIMer-256s | 481.218 | 484.052 | 483.478 | 489.434 | 484.546 |
+| HAETAE-2 | 56.524 | 55.831 | 58.197 | 56.971 | 56.881 |
+| HAETAE-3 | 58.059 | 59.695 | 59.312 | 55.917 | 58.246 |
+| HAETAE-5 | 56.957 | 60.958 | 59.822 | 57.279 | 58.754 |
+
+The ML-DSA measurements include 1,000 binary request/reply pairs per
+session. AIMer and HAETAE measurements cover the initial ping and pong
+only. The different workloads preclude a direct performance comparison.
+
+### Reproduction and regression scope
+
+```sh
+scripts/validate.sh --mtls-only --openssl-prefix "$PREFIX35" \
+    --peer-prefix "$PREFIX36"
+```
+
+The final runner summaries were
+
+```text
+[TC-044][RESULT] PASS profiles=3 sessions=12 messages=24000
+[MTLS][RESULT] PASS profiles=12 pairs=4 sessions=48 rejected=288
+```
+
+### Ubuntu 22.04 amd64 package verification
+
+| Item | Verified value |
+| --- | --- |
+| Archive | `autobricks-kpqc-1.0.7-ubuntu-22.04.tar.gz` |
+| Size | 274,525 bytes |
+| SHA-256 | `bcc53c5ccf97c66a37960d2d90ff424aa4d46e5c2cd9b32f2283290384b0f5cb` |
+| Benchmark SHA-256 | `8896c554f55efbe54dd8734a25c39910b2e3e94a4a327cd51c0a94b8ec3bc7c8` |
+| Module | `usr/lib/autobricks/libautobricks_kpqc_1.0.7.so` |
+| Loader links | `autobricks-kpqc.so` and `usr/lib/libautobricks_kpqc.so` |
+
+The archive contains one real provider library, the benchmark, installation
+instructions, the dependency manifest, licenses and notices. The two links
+resolve to the same versioned library. The tested 3.5.10 build matches
+the manifest. OpenSSL is supplied separately by the host.
+
+On each runtime the extracted files and an isolated installation passed
+the exact banner and help checks, provider discovery and a three-sample
+benchmark across all 16 profiles. The encrypted key example recovered a
+public key on both runtimes. Removing the isolated installation left no
+files or links. No host installation was modified.
+
+The source test endpoints loaded the extracted module and repeated
+TC-041 through TC-044. The result matched the source run, with 48 valid
+sessions, 288 rejections and 24,000 binary messages. Repeated runs are
+excluded from the counts above.
+
+### Release regression
+
+Both clean builds passed the panic gate and three Rust unit tests without
+compiler warnings. Each reproduced the release module after separate
+incremental rebuilds for the AIMer adapter, entropy header and TLS
+capability header. The release validation also recorded the following.
+
+| Scope | Evidence |
+| --- | --- |
+| Source and adapter vectors | Four archives reconstructed, 1,600 reference and 1,600 adapter cases per runtime |
+| Key validation and fault recovery | 16 mismatched pairs rejected, 45 entropy and 110 allocation failures recovered per runtime |
+| Independent processes | Four ordered runtime pairs, 36 signature rows, 56 routine and 252 exhaustive signed messages including the routine set |
+| Key persistence and X.509 | 32 key round trips per runtime, 16 verified leaves and 64 rejected paths in each of four writer/reader pairs |
+| RSA and certificate controls | RSA-OAEP, wrong key, self-signature and public-key comparison passed on both runtimes |
+| Concurrency | Five process counts and ten thread workloads per runtime, up to 32 workers |
+
+The sandbox prevented LeakSanitizer from running under ptrace. The
+ASan/UBSan suite with leak detection passed outside that sandbox on
+both runtimes. ThreadSanitizer initially failed at startup with
+`unexpected memory mapping`. The unchanged thread binaries completed
+all ten workloads without a race report on retry 6 for 3.5.10 and
+retry 10 for 3.6.5. This covers the thread harness only.
+
+### Release EVP measurements
+
+The uninstrumented benchmark recorded 1,000 samples per profile on each
+runtime. The checker verified 32,000 sample rows and 96 summaries. The
+runs shared the WSL host with other validation jobs on separate benchmark
+CPUs. These measurements use the [EVP timing method](#timing-method)
+and exclude TLS, certificate handling and network I/O. All times are
+microseconds. Bold marks each profile's highest mean.
+
+| Highest mean in each family | Operation | 3.5.10 | 3.6.5 |
+| --- | --- | ---: | ---: |
+| AIMer-256s | sign | 56290.68 | 56233.48 |
+| HAETAE-5 | sign | 1406.19 | 1396.41 |
+| NTRUplus-1152 | keygen | 57.47 | 58.74 |
+| SMAUG-T-5 | decapsulate | 73.90 | 80.07 |
+
+#### 1.0.7 with OpenSSL 3.5.10 1 Dec 2026
+
+| Profile | Operation | Min | Median | Mean | p95 | Max |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| AIMer-128f | keygen | 61.24 | 64.52 | 66.85 | 74.75 | 186.82 |
+| AIMer-128f | sign | 923.11 | 979.54 | **1006.60** | 1131.31 | 2194.39 |
+| AIMer-128f | verify | 790.33 | 829.38 | 853.51 | 967.07 | 1711.78 |
+| AIMer-128s | keygen | 60.69 | 64.70 | 67.60 | 82.10 | 190.34 |
+| AIMer-128s | sign | 7191.39 | 7537.50 | **7663.40** | 8244.37 | 15339.44 |
+| AIMer-128s | verify | 6610.84 | 6923.40 | 7035.40 | 7482.19 | 15246.24 |
+| AIMer-192f | keygen | 169.67 | 181.51 | 184.54 | 198.50 | 363.80 |
+| AIMer-192f | sign | 2793.98 | 3000.41 | **3072.48** | 3500.54 | 6334.91 |
+| AIMer-192f | verify | 2445.86 | 2620.80 | 2683.27 | 3058.84 | 5817.37 |
+| AIMer-192s | keygen | 173.77 | 191.11 | 198.16 | 243.00 | 362.25 |
+| AIMer-192s | sign | 22347.84 | 24002.98 | **24588.33** | 27589.65 | 49060.33 |
+| AIMer-192s | verify | 20697.86 | 22421.06 | 22954.48 | 25539.92 | 46445.88 |
+| AIMer-256f | keygen | 524.91 | 568.65 | 579.58 | 633.63 | 3292.29 |
+| AIMer-256f | sign | 6794.24 | 7259.10 | **7372.79** | 8082.35 | 12032.23 |
+| AIMer-256f | verify | 5598.51 | 5967.12 | 6075.64 | 6804.35 | 12383.78 |
+| AIMer-256s | keygen | 535.04 | 582.23 | 603.23 | 720.75 | 1139.63 |
+| AIMer-256s | sign | 51801.37 | 54785.43 | **56290.68** | 59482.66 | 275883.81 |
+| AIMer-256s | verify | 45929.51 | 48426.70 | 50052.86 | 53222.22 | 252426.85 |
+| HAETAE-2 | keygen | 32.11 | 160.58 | 237.86 | 691.82 | 1701.97 |
+| HAETAE-2 | sign | 138.31 | 597.08 | **824.23** | 2234.70 | 8764.73 |
+| HAETAE-2 | verify | 34.64 | 36.90 | 39.43 | 51.51 | 195.44 |
+| HAETAE-3 | keygen | 56.07 | 276.33 | 384.29 | 1029.44 | 2571.83 |
+| HAETAE-3 | sign | 215.17 | 724.53 | **926.85** | 2486.52 | 5746.87 |
+| HAETAE-3 | verify | 58.80 | 62.42 | 65.15 | 73.52 | 212.03 |
+| HAETAE-5 | keygen | 70.16 | 231.31 | 305.02 | 761.88 | 2421.68 |
+| HAETAE-5 | sign | 261.47 | 933.76 | **1406.19** | 4120.05 | 11539.65 |
+| HAETAE-5 | verify | 71.36 | 76.27 | 82.31 | 126.84 | 594.43 |
+| NTRUplus-768 | keygen | 30.88 | 31.78 | **35.44** | 57.81 | 211.15 |
+| NTRUplus-768 | encapsulate | 14.96 | 15.93 | 16.69 | 25.37 | 52.53 |
+| NTRUplus-768 | decapsulate | 15.93 | 16.92 | 17.90 | 25.77 | 139.12 |
+| NTRUplus-864 | keygen | 35.98 | 37.46 | **39.21** | 44.77 | 149.42 |
+| NTRUplus-864 | encapsulate | 17.94 | 19.19 | 21.82 | 32.26 | 104.37 |
+| NTRUplus-864 | decapsulate | 19.58 | 20.89 | 23.78 | 36.05 | 115.92 |
+| NTRUplus-1152 | keygen | 45.12 | 53.08 | **57.47** | 89.40 | 232.20 |
+| NTRUplus-1152 | encapsulate | 21.96 | 23.02 | 24.87 | 38.15 | 142.06 |
+| NTRUplus-1152 | decapsulate | 23.82 | 25.05 | 27.06 | 42.06 | 97.98 |
+| SMAUG-T-1 | keygen | 18.63 | 19.17 | 19.49 | 20.18 | 61.01 |
+| SMAUG-T-1 | encapsulate | 18.03 | 18.98 | 21.75 | 29.79 | 180.79 |
+| SMAUG-T-1 | decapsulate | 23.11 | 24.37 | **27.39** | 37.12 | 118.23 |
+| SMAUG-T-3 | keygen | 36.67 | 38.38 | 43.38 | 62.55 | 169.82 |
+| SMAUG-T-3 | encapsulate | 34.87 | 37.36 | 41.78 | 59.05 | 159.21 |
+| SMAUG-T-3 | decapsulate | 42.49 | 45.55 | **50.41** | 70.58 | 126.95 |
+| SMAUG-T-5 | keygen | 63.46 | 66.83 | 70.71 | 111.43 | 203.94 |
+| SMAUG-T-5 | encapsulate | 56.06 | 59.45 | 63.46 | 88.93 | 210.32 |
+| SMAUG-T-5 | decapsulate | 65.89 | 70.03 | **73.90** | 103.36 | 264.19 |
+| SMAUG-T-T | keygen | 17.86 | 18.56 | 19.01 | 19.55 | 67.51 |
+| SMAUG-T-T | encapsulate | 17.29 | 18.00 | 18.70 | 21.67 | 75.81 |
+| SMAUG-T-T | decapsulate | 23.17 | 24.18 | **25.09** | 28.65 | 97.13 |
+
+#### 1.0.7 with OpenSSL 3.6.5 29 Sep 2026
+
+| Profile | Operation | Min | Median | Mean | p95 | Max |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| AIMer-128f | keygen | 60.13 | 63.89 | 66.09 | 72.42 | 186.42 |
+| AIMer-128f | sign | 921.59 | 973.94 | **997.28** | 1120.47 | 2074.65 |
+| AIMer-128f | verify | 788.70 | 826.47 | 849.56 | 931.17 | 1931.21 |
+| AIMer-128s | keygen | 59.27 | 64.48 | 66.26 | 73.60 | 149.97 |
+| AIMer-128s | sign | 7157.47 | 7560.11 | **7670.10** | 8342.11 | 16191.82 |
+| AIMer-128s | verify | 6607.53 | 6899.64 | 7018.90 | 7562.33 | 14580.85 |
+| AIMer-192f | keygen | 169.44 | 181.48 | 183.93 | 195.96 | 308.61 |
+| AIMer-192f | sign | 2791.76 | 2994.30 | **3074.83** | 3498.66 | 6215.02 |
+| AIMer-192f | verify | 2439.28 | 2614.82 | 2681.20 | 3030.28 | 5653.31 |
+| AIMer-192s | keygen | 173.83 | 190.67 | 196.26 | 238.08 | 410.16 |
+| AIMer-192s | sign | 22284.40 | 24150.64 | **24587.72** | 27754.39 | 48175.51 |
+| AIMer-192s | verify | 20670.12 | 22534.94 | 22971.50 | 25888.93 | 49719.38 |
+| AIMer-256f | keygen | 527.75 | 567.71 | 583.86 | 626.61 | 1398.82 |
+| AIMer-256f | sign | 6789.04 | 7241.95 | **7367.23** | 8073.17 | 16123.25 |
+| AIMer-256f | verify | 5626.45 | 5973.21 | 6082.14 | 6804.26 | 12432.19 |
+| AIMer-256s | keygen | 533.49 | 581.94 | 597.17 | 666.00 | 1171.20 |
+| AIMer-256s | sign | 51503.57 | 54567.19 | **56233.48** | 59254.97 | 251587.78 |
+| AIMer-256s | verify | 45991.85 | 48479.72 | 49955.69 | 52718.47 | 228238.61 |
+| HAETAE-2 | keygen | 32.28 | 168.88 | 237.07 | 670.26 | 1534.07 |
+| HAETAE-2 | sign | 136.58 | 593.40 | **775.41** | 2068.58 | 4641.49 |
+| HAETAE-2 | verify | 34.30 | 36.74 | 38.28 | 44.71 | 110.73 |
+| HAETAE-3 | keygen | 56.51 | 252.59 | 356.44 | 994.52 | 2669.03 |
+| HAETAE-3 | sign | 213.49 | 730.79 | **968.54** | 2651.16 | 6483.61 |
+| HAETAE-3 | verify | 58.80 | 62.39 | 64.64 | 72.25 | 136.85 |
+| HAETAE-5 | keygen | 69.14 | 211.49 | 282.08 | 717.83 | 2310.33 |
+| HAETAE-5 | sign | 262.12 | 1093.30 | **1396.41** | 3851.05 | 9413.09 |
+| HAETAE-5 | verify | 71.00 | 75.66 | 79.56 | 97.80 | 195.50 |
+| NTRUplus-768 | keygen | 30.90 | 32.02 | **37.31** | 56.68 | 185.92 |
+| NTRUplus-768 | encapsulate | 14.98 | 15.77 | 16.85 | 25.33 | 71.68 |
+| NTRUplus-768 | decapsulate | 15.95 | 16.68 | 17.86 | 27.68 | 132.72 |
+| NTRUplus-864 | keygen | 35.94 | 36.95 | **38.68** | 43.81 | 215.10 |
+| NTRUplus-864 | encapsulate | 18.24 | 19.45 | 21.07 | 32.75 | 113.95 |
+| NTRUplus-864 | decapsulate | 19.99 | 21.17 | 23.08 | 36.51 | 127.77 |
+| NTRUplus-1152 | keygen | 45.19 | 54.17 | **58.74** | 90.40 | 170.08 |
+| NTRUplus-1152 | encapsulate | 21.89 | 22.76 | 24.27 | 37.06 | 113.49 |
+| NTRUplus-1152 | decapsulate | 23.84 | 24.73 | 26.38 | 40.95 | 102.22 |
+| SMAUG-T-1 | keygen | 19.15 | 19.98 | 21.58 | 32.07 | 84.01 |
+| SMAUG-T-1 | encapsulate | 17.22 | 18.28 | 19.80 | 28.45 | 158.31 |
+| SMAUG-T-1 | decapsulate | 22.76 | 23.85 | **25.64** | 36.41 | 114.61 |
+| SMAUG-T-3 | keygen | 35.09 | 37.22 | 40.55 | 60.42 | 171.93 |
+| SMAUG-T-3 | encapsulate | 34.98 | 36.82 | 39.29 | 55.42 | 286.78 |
+| SMAUG-T-3 | decapsulate | 43.40 | 45.46 | **48.68** | 68.48 | 187.86 |
+| SMAUG-T-5 | keygen | 58.97 | 61.55 | 65.65 | 96.14 | 160.28 |
+| SMAUG-T-5 | encapsulate | 59.39 | 62.37 | 70.67 | 101.30 | 240.81 |
+| SMAUG-T-5 | decapsulate | 68.09 | 71.32 | **80.07** | 112.89 | 237.35 |
+| SMAUG-T-T | keygen | 19.11 | 19.55 | 20.07 | 20.59 | 99.60 |
+| SMAUG-T-T | encapsulate | 16.85 | 17.74 | 18.35 | 22.31 | 73.23 |
+| SMAUG-T-T | decapsulate | 23.00 | 24.41 | **25.26** | 29.37 | 90.72 |
+
+## Version 1.0.6 result
+
+**PASS for TC-001 through TC-040** on 2026-12-16 (Asia/Seoul).
+The tested source combines key persistence and KpqC X.509 in one build.
+Both OpenSSL versions restored all 16 key types, verified all 16 leaf
+certificates and used each certified key in a new process. Trust was
+limited to explicitly selected test roots. The tests used local OpenSSL
+processes and did not exercise Autobricks PKI, TLS or a deployed service.
+
+[Key and certificate evidence](#key-and-certificate-evidence) ·
+[Performance](#version-106-performance) · [Previous report](#version-104-result)
+
+### Source and runtime
+
+| Item | Observed value |
+| --- | --- |
+| Platform | Ubuntu 22.04.5 LTS x86-64, WSL2, Linux 6.18.58.1-microsoft-standard-WSL2 |
+| CPU | Intel Core i9-13900F, 16 cores and 32 logical CPUs |
+| Toolchain | Rust 1.89.0, GCC 11.4.0, C11, Cargo release with LTO |
+| OpenSSL headers and loaded libraries | 3.5.10 with lib and 3.6.5 with lib64 |
+| Provider SHA-256, both builds | `718ad1f1a87b6b6761d7c9c103c820a4f6c15e722fa942418a2acb7d56da3aa9` |
+| bm-kpqc SHA-256, 3.5.10 | `9d57654a374462d0dded19aaaac7dc12cd908a1ac04eec6db814c5964f84c8fe` |
+| bm-kpqc SHA-256, 3.6.5 | `63eedf6333079a09ec9eb169a62e93c942a1ecf67c1f23dc209471988cd6a94d` |
+
+These digests identify the development binaries built from the 1.0.6
+working tree on the 1.0.4 baseline. No 1.0.6 package or installation was
+tested. The module exported only `OSSL_provider_init`. A clean build per
+runtime and four incremental builds per runtime reproduced the tested
+module byte for byte. Changing the timestamps of `aimer.c`,
+`entropy_bridge.h`, `profiles.h` and `codec.h` separately triggered four
+Cargo rebuilds in each temporary copy.
+
+### Key and certificate evidence
+
+Each native run covered 16 profiles in two formats. The test generated
+keys by OID, checked SPKI identity and byte-for-byte re-encoding, restored
+encrypted PKCS#8, compared the public component and ran a full pair check.
+The following sizes are file lengths in bytes, including the PEM armor
+where applicable. Issuers refer to the signing profiles of the intermediate
+CAs. Each CA used a separate key from its root.
+
+| Subject | SPKI DER | SPKI PEM | Encrypted DER | Encrypted PEM | Issuer | Certified operation |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| AIMer-128f | 61 | 138 | 265 | 436 | AIMer-128f | Sign and verify |
+| AIMer-128s | 61 | 138 | 265 | 436 | AIMer-128s | Sign and verify |
+| AIMer-192f | 77 | 158 | 297 | 477 | AIMer-192f | Sign and verify |
+| AIMer-192s | 77 | 158 | 297 | 477 | AIMer-192s | Sign and verify |
+| AIMer-256f | 93 | 178 | 345 | 542 | AIMer-256f | Sign and verify |
+| AIMer-256s | 92 | 178 | 345 | 542 | AIMer-256s | Sign and verify |
+| HAETAE-2 | 1025 | 1442 | 2586 | 3576 | HAETAE-2 | Sign and verify |
+| HAETAE-3 | 1505 | 2092 | 3770 | 5181 | HAETAE-3 | Sign and verify |
+| HAETAE-5 | 2113 | 2917 | 5018 | 6871 | HAETAE-5 | Sign and verify |
+| NTRUplus-768 | 1185 | 1657 | 3674 | 5051 | AIMer-128f | KEM agreement |
+| NTRUplus-864 | 1328 | 1852 | 4106 | 5636 | AIMer-128s | KEM agreement |
+| NTRUplus-1152 | 1761 | 2437 | 5402 | 7391 | AIMer-192f | KEM agreement |
+| SMAUG-T-1 | 705 | 1007 | 1690 | 2366 | AIMer-192s | KEM agreement |
+| SMAUG-T-3 | 1121 | 1572 | 2586 | 3576 | AIMer-256f | KEM agreement |
+| SMAUG-T-5 | 1473 | 2047 | 3354 | 4616 | AIMer-256s | KEM agreement |
+| SMAUG-T-T | 705 | 1007 | 1690 | 2366 | HAETAE-2 | KEM agreement |
+
+TC-036 rejected incorrect passwords, raw keypair export and private output
+without a cipher in both formats. Additional DER tests rejected truncated
+SPKI, unknown OIDs and damaged ciphertext. This is corruption testing.
+The internal checksum is unkeyed and a decoder can receive plaintext
+PrivateKeyInfo. Accept only trusted backups. The OIDs and key payload
+layout are project-specific. See [key formats](README.md#key-formats-and-object-identifiers).
+
+| Writer → reader | Roots | Intermediates | Verified leaves | Invalid paths rejected | KEM signers denied |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 3.5.10 → 3.5.10 | 9 | 9 | 16 | 64 | 7 |
+| 3.5.10 → 3.6.5 | 9 | 9 | 16 | 64 | 7 |
+| 3.6.5 → 3.5.10 | 9 | 9 | 16 | 64 | 7 |
+| 3.6.5 → 3.6.5 | 9 | 9 | 16 | 64 | 7 |
+
+The writer generated and saved encrypted PEM keys, issued the roots,
+intermediates and leaves, and attempted KEM self-signing. The reader
+verified the root self-signature and the full path in strict mode. It
+repeated leaf verification after a DER round trip and compared the
+extracted SPKI with the original. It restored each leaf private key for
+nine signatures with altered-message controls and seven decapsulations
+with exact 32-byte agreement. Each path was tested independently with a
+missing intermediate, an unrelated root, an expired leaf and a changed
+signature. Each negative verification required an OpenSSL verification
+failure with exit status 2. The suite rotated issuers across the 16
+subjects. It did not enumerate all 144 possible issuer/subject pairings.
+
+### Regression and diagnostic evidence
+
+The following counts apply to **each runtime** unless a row specifies
+the combined matrix. The complete procedures are in [TESTCASE.md](TESTCASE.md).
+
+| Cases | Observed result | Evidence in runner output |
+| --- | --- | --- |
+| TC-001, TC-014, TC-015 | Four archives and license sets reconstructed. All 1,600 reference vectors matched. | TC-014, KAT |
+| TC-002 | Signature, KEM and entropy-failure tests passed individually. | UNIT, 3/3 |
+| TC-003, TC-010, TC-012, TC-013 | Both modules loaded, all 16 profiles found, version and help verified, invalid arguments rejected, all five panic gates passed. | Provider listing, PG-001–005, verbose Cargo logs |
+| TC-004–009, TC-016–018, TC-028 | All profile operations and raw public-key round trips passed. 32 valid pairs accepted, 16 mixed pairs rejected. | Functional rows, TC-018/028 |
+| TC-019, TC-020, TC-025, TC-032, TC-033 | Four ordered runtime pairs. Each covered nine signature profiles and seven KEMs. The routine set passed 56 signed messages. The exhaustive run passed 252 including that subset. | TC-032/033, PROCESS |
+| TC-021 | Recovery succeeded after 45 entropy and 110 allocation faults in the existing fault harness. | TC-021 per-profile fault counts |
+| TC-022, TC-030 | Five worker counts through 32 processes. Ten shared-key and mixed-profile pthread workloads passed. | CONCURRENCY, TC-030 |
+| TC-023, TC-031 | ASan with leak detection and UBSan completed the native suite including persistence. TSan completed ten thread workloads after startup retries. | Sanitizer logs and TC-030 completion counts |
+| TC-026, TC-027 | RSA-3072 OAEP recovered the intended bytes, rejected a wrong key and passed the self-signed certificate checks. | IDENTITY |
+| TC-029 | 1,600 direct adapter vectors passed with three operations per vector. | TC-029, 100 cases per profile |
+| TC-034–036 | 32 successful format/profile rows and required negative checks. | PERSIST |
+| TC-037–040 | All four writer/reader combinations passed as detailed above. | X509 runtime, per-profile rows and totals |
+| TC-011, TC-024 | 16,000 release samples and 48 checked summaries per runtime. | TC-024 and the tables below |
+
+ThreadSanitizer initially stopped before running a workload with
+`unexpected memory mapping` on WSL2. There were five startup failures
+for 3.5.10 and two for 3.6.5 including the original attempts. The unchanged
+instrumented executables subsequently completed all ten workloads on
+each runtime without a race report. The race check covers the thread
+harness. The external OpenSSL CLI and system libraries were outside the
+instrumented build. The validator and ASan/UBSan build logs contained no
+compiler warnings.
+
+### Reproduce the 1.0.6 checks
+
+Use the [development validation instructions](README.md#development-validation)
+with both prefixes and the original archives. Run once with the routine
+matrix and repeat with `--exhaustive`. The peer option also selects both
+cross-runtime certificate directions. For a focused rerun after the builds,
+substitute the matching module directories and library paths.
+
+```sh
+LD_LIBRARY_PATH="$LIB35" python3 scripts/x509.py \
+    "$PREFIX35/bin/openssl" bin/3.5.10/release/providers \
+    --reader "$PREFIX36/bin/openssl" bin/3.6.5/release/providers "$LIB36"
+
+LD_LIBRARY_PATH="$LIB35" bin/3.5.10/release/bm-kpqc \
+    --provider-path bin/3.5.10/release/providers --samples 1000 > run35.log
+LD_LIBRARY_PATH="$LIB36" bin/3.6.5/release/bm-kpqc \
+    --provider-path bin/3.6.5/release/providers --samples 1000 > run36.log
+python3 scripts/check-benchmark.py run35.log run36.log
+```
+
+## Version 1.0.6 performance
+
+### Certificate workflow timings
+
+The test runner measured elapsed milliseconds for each successful OpenSSL
+CLI invocation, including process startup, provider loading, file access
+and any required password processing. The count is per ordered pair and
+combines different profiles. Negative tests were excluded. The columns
+identify the writer and reader by OpenSSL series.
+
+| Operation | Count | 3.5 → 3.5 | 3.6 → 3.6 | 3.5 → 3.6 | 3.6 → 3.5 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Generate and encrypt key | 34 | 54.140 | 53.980 | 54.720 | 54.693 |
+| Restore and export SPKI | 34 | 69.730 | 69.323 | 70.391 | 70.422 |
+| Self-sign root | 9 | 84.718 | 84.192 | 85.692 | 85.228 |
+| Verify root or intermediate | 18 | 15.928 | 16.016 | 16.126 | 16.263 |
+| Issue intermediate or leaf | 25 | 86.566 | 86.514 | 88.147 | 87.467 |
+| Verify three-certificate path | 32 | 32.209 | 32.307 | 32.750 | 32.805 |
+| Convert certificate PEM or DER | 48 | 2.287 | 2.328 | 2.316 | 2.314 |
+| Extract leaf SPKI | 16 | 2.713 | 2.808 | 2.799 | 2.768 |
+| Restore and sign message | 9 | 83.723 | 84.480 | 83.789 | 83.833 |
+| Verify message | 9 | 11.296 | 11.369 | 11.487 | 11.470 |
+| Encapsulate | 7 | 2.192 | 2.271 | 2.217 | 2.235 |
+| Restore and decapsulate | 7 | 53.778 | 53.402 | 54.123 | 54.419 |
+
+Issuing an intermediate or leaf had the highest same-runtime mean at
+about 86.5 ms. Verifying a three-certificate path took about 32.3 ms.
+Private-key operations include decryption and a full pairwise check.
+These measurements cannot separate the individual costs of those steps.
+
+### EVP measurements
+
+The release benchmark recorded 32,000 rows and 96,000 individual
+operation timings. Each profile used 1,000 samples. The two runs shared
+the WSL host on logical CPUs 2 and 6 respectively while other validation
+work was running. The timings include scheduling noise. They do not isolate
+the effect of OpenSSL version. The benchmark used the [same operation
+boundaries](#timing-method) as the preceding build. It excludes file I/O,
+password derivation and certificate processing.
+
+**AIMer-256s signing** had the highest mean on both runtimes at 52.68 ms
+and 52.78 ms. HAETAE-5 signing showed a wider spread relative to its
+mean, with p95 above 3.4 ms on both runtimes. The highest KEM means
+were below 70 µs. The following table picks the largest single operation
+mean within each family.
+
+| Profile | Operation | 3.5.10 mean (µs) | 3.6.5 mean (µs) |
+| --- | --- | ---: | ---: |
+| AIMer-256s | sign | 52681.58 | 52779.09 |
+| HAETAE-5 | sign | 1321.22 | 1267.09 |
+| NTRUplus-1152 | keygen | 52.13 | 52.18 |
+| SMAUG-T-5 | decapsulate | 67.66 | 69.68 |
+
+All values below are in microseconds. Bold indicates the highest mean in
+each profile. The independent checker recalculated all five statistics
+from the individual sample rows within the 0.01 µs rounding allowance.
+
+### 1.0.6 with OpenSSL 3.5.10 1 Dec 2026
+
+| Profile | Operation | Min | Median | Mean | p95 | Max |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| AIMer-128f | keygen | 66.47 | 75.53 | 87.75 | 131.42 | 374.86 |
+| AIMer-128f | sign | 1024.47 | 1105.47 | **1124.97** | 1229.21 | 1988.35 |
+| AIMer-128f | verify | 865.85 | 936.56 | 954.93 | 1062.73 | 1944.12 |
+| AIMer-128s | keygen | 69.52 | 75.43 | 77.13 | 85.70 | 197.02 |
+| AIMer-128s | sign | 8030.69 | 8589.32 | **8680.38** | 9454.25 | 13829.89 |
+| AIMer-128s | verify | 7397.00 | 7874.36 | 7968.99 | 8683.91 | 11767.26 |
+| AIMer-192f | keygen | 192.60 | 207.78 | 209.88 | 225.29 | 347.13 |
+| AIMer-192f | sign | 3100.31 | 3349.32 | **3395.19** | 3824.76 | 5218.58 |
+| AIMer-192f | verify | 2692.78 | 2910.13 | 2949.32 | 3295.78 | 5239.41 |
+| AIMer-192s | keygen | 195.02 | 211.83 | 223.08 | 326.39 | 482.46 |
+| AIMer-192s | sign | 23286.69 | 24746.63 | **25169.07** | 27384.69 | 42020.82 |
+| AIMer-192s | verify | 21921.63 | 23271.05 | 23694.38 | 25804.68 | 45211.60 |
+| AIMer-256f | keygen | 507.17 | 558.55 | 567.92 | 620.77 | 1133.66 |
+| AIMer-256f | sign | 6515.60 | 7060.11 | **7684.51** | 13177.89 | 26568.38 |
+| AIMer-256f | verify | 5177.10 | 5808.07 | 6337.39 | 10921.32 | 29176.40 |
+| AIMer-256s | keygen | 495.22 | 557.49 | 563.29 | 623.13 | 822.18 |
+| AIMer-256s | sign | 49884.55 | 52381.83 | **52681.58** | 55058.30 | 77800.78 |
+| AIMer-256s | verify | 44050.83 | 46514.04 | 46738.51 | 48972.34 | 56489.70 |
+| HAETAE-2 | keygen | 30.81 | 153.23 | 228.83 | 653.62 | 1746.69 |
+| HAETAE-2 | sign | 129.43 | 483.30 | **691.53** | 1864.78 | 4084.43 |
+| HAETAE-2 | verify | 32.54 | 35.46 | 37.06 | 42.89 | 149.96 |
+| HAETAE-3 | keygen | 53.47 | 263.77 | 366.29 | 1074.96 | 2891.33 |
+| HAETAE-3 | sign | 197.77 | 566.66 | **873.95** | 2351.07 | 5284.29 |
+| HAETAE-3 | verify | 54.53 | 60.03 | 61.99 | 69.56 | 197.24 |
+| HAETAE-5 | keygen | 64.23 | 203.95 | 267.66 | 694.66 | 1505.83 |
+| HAETAE-5 | sign | 239.10 | 1030.63 | **1321.22** | 3502.94 | 10191.00 |
+| HAETAE-5 | verify | 65.48 | 71.96 | 74.83 | 87.66 | 343.81 |
+| NTRUplus-768 | keygen | 27.88 | 28.82 | **29.70** | 31.83 | 109.94 |
+| NTRUplus-768 | encapsulate | 13.77 | 14.70 | 15.19 | 15.90 | 108.42 |
+| NTRUplus-768 | decapsulate | 14.48 | 15.29 | 15.51 | 16.44 | 29.85 |
+| NTRUplus-864 | keygen | 33.62 | 35.27 | **36.29** | 40.38 | 129.72 |
+| NTRUplus-864 | encapsulate | 16.99 | 18.63 | 19.51 | 21.81 | 191.57 |
+| NTRUplus-864 | decapsulate | 18.61 | 19.95 | 20.98 | 23.98 | 236.81 |
+| NTRUplus-1152 | keygen | 40.97 | 47.97 | **52.13** | 76.88 | 131.67 |
+| NTRUplus-1152 | encapsulate | 20.73 | 21.81 | 23.57 | 35.14 | 114.35 |
+| NTRUplus-1152 | decapsulate | 22.32 | 23.41 | 25.15 | 36.52 | 82.89 |
+| SMAUG-T-1 | keygen | 17.58 | 18.13 | 18.57 | 19.83 | 68.20 |
+| SMAUG-T-1 | encapsulate | 16.32 | 17.20 | 17.75 | 20.19 | 118.75 |
+| SMAUG-T-1 | decapsulate | 21.79 | 22.86 | **23.59** | 26.65 | 118.57 |
+| SMAUG-T-3 | keygen | 34.04 | 36.06 | 37.18 | 42.89 | 112.08 |
+| SMAUG-T-3 | encapsulate | 32.08 | 33.89 | 34.98 | 40.08 | 122.82 |
+| SMAUG-T-3 | decapsulate | 41.13 | 43.34 | **44.27** | 49.34 | 147.88 |
+| SMAUG-T-5 | keygen | 53.77 | 57.06 | 58.52 | 66.68 | 160.90 |
+| SMAUG-T-5 | encapsulate | 51.07 | 53.13 | 55.24 | 64.58 | 176.50 |
+| SMAUG-T-5 | decapsulate | 62.67 | 65.67 | **67.66** | 78.81 | 136.95 |
+| SMAUG-T-T | keygen | 16.88 | 17.66 | 18.15 | 19.47 | 68.27 |
+| SMAUG-T-T | encapsulate | 16.20 | 17.21 | 17.78 | 20.31 | 45.92 |
+| SMAUG-T-T | decapsulate | 20.83 | 21.81 | **22.54** | 25.24 | 101.14 |
+
+### 1.0.6 with OpenSSL 3.6.5 29 Sep 2026
+
+| Profile | Operation | Min | Median | Mean | p95 | Max |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| AIMer-128f | keygen | 65.57 | 73.97 | 80.97 | 125.71 | 235.38 |
+| AIMer-128f | sign | 1024.59 | 1102.85 | **1127.33** | 1224.62 | 2240.65 |
+| AIMer-128f | verify | 873.90 | 937.28 | 958.05 | 1035.50 | 2053.74 |
+| AIMer-128s | keygen | 70.25 | 75.86 | 78.62 | 91.15 | 216.72 |
+| AIMer-128s | sign | 7940.42 | 8598.20 | **8683.08** | 9388.21 | 12681.07 |
+| AIMer-128s | verify | 7380.77 | 7859.94 | 7953.42 | 8650.92 | 14924.47 |
+| AIMer-192f | keygen | 193.10 | 207.87 | 210.46 | 225.88 | 424.96 |
+| AIMer-192f | sign | 3100.42 | 3340.38 | **3391.15** | 3841.44 | 6169.08 |
+| AIMer-192f | verify | 2676.77 | 2900.76 | 2940.96 | 3195.92 | 4758.45 |
+| AIMer-192s | keygen | 198.31 | 212.14 | 217.79 | 251.30 | 374.53 |
+| AIMer-192s | sign | 23450.58 | 24706.57 | **25103.27** | 27263.58 | 40894.15 |
+| AIMer-192s | verify | 21559.51 | 22933.44 | 23339.81 | 25253.94 | 43928.01 |
+| AIMer-256f | keygen | 509.50 | 563.34 | 577.02 | 624.69 | 1240.34 |
+| AIMer-256f | sign | 6535.39 | 7055.15 | **7619.78** | 12828.33 | 25551.26 |
+| AIMer-256f | verify | 5339.85 | 5812.97 | 6278.06 | 10738.49 | 23347.37 |
+| AIMer-256s | keygen | 502.30 | 553.13 | 561.26 | 616.58 | 1001.51 |
+| AIMer-256s | sign | 49798.09 | 52571.10 | **52779.09** | 55184.76 | 73292.52 |
+| AIMer-256s | verify | 43734.48 | 46657.78 | 46895.86 | 49311.26 | 59129.50 |
+| HAETAE-2 | keygen | 30.26 | 163.41 | 223.28 | 604.29 | 2148.13 |
+| HAETAE-2 | sign | 130.16 | 482.07 | **689.03** | 1808.51 | 5570.08 |
+| HAETAE-2 | verify | 32.43 | 35.79 | 37.28 | 44.33 | 103.39 |
+| HAETAE-3 | keygen | 52.54 | 272.74 | 384.11 | 1121.25 | 2745.83 |
+| HAETAE-3 | sign | 200.40 | 702.96 | **935.01** | 2495.35 | 6264.64 |
+| HAETAE-3 | verify | 55.06 | 60.61 | 62.20 | 70.58 | 166.07 |
+| HAETAE-5 | keygen | 65.38 | 214.69 | 272.04 | 648.05 | 1602.80 |
+| HAETAE-5 | sign | 239.39 | 885.02 | **1267.09** | 3414.78 | 10481.51 |
+| HAETAE-5 | verify | 65.31 | 71.60 | 73.90 | 84.91 | 188.55 |
+| NTRUplus-768 | keygen | 27.98 | 29.15 | **30.49** | 34.40 | 150.08 |
+| NTRUplus-768 | encapsulate | 14.14 | 15.26 | 15.74 | 16.67 | 50.64 |
+| NTRUplus-768 | decapsulate | 15.16 | 16.00 | 16.58 | 17.45 | 82.56 |
+| NTRUplus-864 | keygen | 34.40 | 36.58 | **38.32** | 46.33 | 191.53 |
+| NTRUplus-864 | encapsulate | 17.63 | 18.95 | 19.52 | 20.77 | 96.07 |
+| NTRUplus-864 | decapsulate | 19.19 | 20.26 | 20.96 | 22.39 | 104.56 |
+| NTRUplus-1152 | keygen | 40.58 | 47.84 | **52.18** | 76.86 | 241.82 |
+| NTRUplus-1152 | encapsulate | 20.62 | 21.68 | 22.41 | 24.62 | 107.59 |
+| NTRUplus-1152 | decapsulate | 22.25 | 23.24 | 23.86 | 25.58 | 101.49 |
+| SMAUG-T-1 | keygen | 17.14 | 17.99 | 18.77 | 21.11 | 134.52 |
+| SMAUG-T-1 | encapsulate | 16.11 | 16.98 | 17.91 | 20.07 | 184.60 |
+| SMAUG-T-1 | decapsulate | 20.93 | 21.72 | **22.70** | 26.10 | 173.89 |
+| SMAUG-T-3 | keygen | 32.15 | 34.45 | 35.93 | 43.04 | 274.83 |
+| SMAUG-T-3 | encapsulate | 34.29 | 36.60 | 37.92 | 43.10 | 208.26 |
+| SMAUG-T-3 | decapsulate | 39.20 | 42.06 | **43.20** | 48.53 | 144.86 |
+| SMAUG-T-5 | keygen | 54.31 | 57.36 | 60.64 | 90.60 | 138.23 |
+| SMAUG-T-5 | encapsulate | 53.87 | 56.03 | 58.14 | 68.17 | 267.17 |
+| SMAUG-T-5 | decapsulate | 64.38 | 66.82 | **69.68** | 80.06 | 252.73 |
+| SMAUG-T-T | keygen | 17.18 | 17.84 | 18.58 | 20.07 | 128.62 |
+| SMAUG-T-T | encapsulate | 17.20 | 18.19 | 18.71 | 21.47 | 100.25 |
+| SMAUG-T-T | decapsulate | 23.52 | 24.49 | **25.10** | 27.54 | 93.81 |
+
 ## Version 1.0.4 result
 
 **PASS — TC-001 through TC-033** on 2026-12-16 (Asia/Seoul).

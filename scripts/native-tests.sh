@@ -16,6 +16,11 @@ compile_test()
         -L"$OPENSSL_LIBDIR" -lcrypto -ldl -pthread -o "$out/$name"
 }
 
+if [ "${3:-}" = "--mtls-only" ]; then
+    compile_test mtls -lssl
+    exit 0
+fi
+
 echo "TEST CATEGORY: TC-030 SHARED PROVIDER THREADS"
 compile_test thread_kpqc
 timeout 130 "$out/thread_kpqc" "$out/providers"
@@ -26,8 +31,12 @@ fi
 echo "TEST CATEGORY: TC-018 TC-021 TC-028 KEY VALIDATION AND RECOVERY"
 compile_test key_validation "$archive"
 timeout 340 "$out/key_validation" "$out/providers"
+echo "TEST CATEGORY: TC-034 TC-035 TC-036 KEY STORAGE AND RESTORATION"
+compile_test persistence
+timeout 300 "$out/persistence" "$out/providers"
 echo "TEST CATEGORY: TC-029 ADAPTER KNOWN-ANSWER TESTS"
 common=vendor/aimer/Reference_Implementation/common
 compile_test adapter_kat -I"$common" "$common/rng.c" "$common/aes.c" "$archive"
 timeout 900 "$out/adapter_kat"
 compile_test process_kpqc
+compile_test mtls -lssl

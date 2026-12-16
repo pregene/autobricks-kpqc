@@ -1,7 +1,7 @@
 # Autobricks KpqC Test Cases
 
 This document defines the complete functional and performance test scope for
-Autobricks KpqC 1.0.4. Test evidence and measured results are recorded in
+Autobricks KpqC 1.0.7. Test evidence and measured results are recorded in
 `REPORT.md`.
 
 ## Profile matrix
@@ -177,7 +177,58 @@ installations. Sanitizer runs use separate builds.
 | TC-032 | Run scripts/validate.sh with --peer-prefix. Match both child header versions, loaded runtimes and provider versions against the requested builds. | Four ordered pairs cover nine signatures and seven KEMs each. Reject wrong runtimes, duplicate or missing rows. Save both child versions per row. |
 | TC-033 | Exercise the two signers per KEM in the README table on each runtime pair. Separately run --exhaustive for the Cartesian product. | Exactly 56 routine signed-message rows. Report the optional 252 rows separately, including the routine subset. |
 
+## Key persistence and X.509 in 1.0.6
+
+Run `scripts/validate.sh` on each supported OpenSSL installation with its
+matching shared libraries and headers, the default and KpqC providers,
+a writable private temporary directory and a working entropy source.
+The native persistence test uses the OpenSSL encoder and decoder APIs.
+`scripts/x509.py` uses independent CLI processes and removes the temporary
+credentials on exit. Keep the runtime version, module digest, category
+output and exit status. Exclude key bytes, passwords and secrets.
+
+| ID | Objective and procedure | Expected result and evidence per runtime |
+| --- | --- | --- |
+| TC-034 | **Round-trip public keys and profile OIDs.** Generate by numeric OID. Encode and decode SPKI in DER and PEM, read the DER algorithm identifier, compare the public key and re-encode. | 16 named profiles and 32 identical round trips. Record format and byte count. |
+| TC-035 | **Restore encrypted private keys.** Write an encrypted PKCS#8 key in each format. Inspect PBES2 in DER and the encrypted PEM label. Restore with the original passphrase and run EVP pairwise validation. | 32 matching public keys and valid restored pairs. Record the encrypted lengths. |
+| TC-036 | **Reject invalid keys and unsafe exports.** Attempt raw keypair export, private encoding without a cipher and restoration with a wrong password in both formats. Also truncate DER SPKI, change its OID and damage the encrypted DER. | All attempts fail. Retain the 32 combined TC-034/035/036 PASS rows and the final profile count. |
+| TC-037 | **Issue KpqC CA certificates.** Generate separate root and intermediate keys for each AIMer and HAETAE profile. Sign the root and issue the intermediate. Verify both with strict extension and root signature checks. | Nine self-signed roots and nine issuing CAs verify. Retain the signer rows. |
+| TC-038 | **Verify three-certificate paths.** Rotate the nine issuers across all 16 leaf profiles. Provide the root as the sole trust anchor and the intermediate as untrusted. Verify the leaf, convert PEM to DER and back, compare bytes and verify again. | 16 valid paths before and after conversion. Record each subject profile and issuer. |
+| TC-039 | **Use certified keys in fresh processes.** Compare extracted and original SPKI. Verify a fresh signature and reject an altered message, or encapsulate and decapsulate using the restored recipient key. | Nine signing profiles and seven KEMs pass. Each KEM produces equal 32-byte secrets. Retain the operation rows. |
+| TC-040 | **Reject invalid chains and KEM signing.** Remove the intermediate, replace the trust anchor, advance the check time past leaf expiry and change a signature byte, one fault at a time. Attempt self-signing with each KEM. | 64 certificate verification failures and seven denied signing attempts. Record the per-profile rows and X509 summary. |
+
+## TLS 1.3 mutual authentication in 1.0.7
+
+Run the [session validator](README.md#version-107-mutual-tls-sessions) with
+both OpenSSL prefixes and their development libraries. Use isolated local
+processes, distinct keys and a single signature profile per chain. Keep
+the profile, both runtime versions, negotiated parameters, exchange result,
+elapsed time and rejection reasons. Do not retain temporary credentials.
+
+| ID | Objective and procedure | Expected result and evidence |
+| --- | --- | --- |
+| TC-041 | Issue a root, intermediate and separate client and server certificates with ML-DSA-44, 65 and 87. Require client authentication and TLS 1.3. Verify the chain, DNS SAN, both OIDs on each certificate and the peer signature. Exchange ping and pong and close the session. | Four runtime pairs per profile. Both peers must report X25519MLKEM768 and the same cipher. Retain 12 successful session rows. |
+| TC-042 | Repeat TC-041 with the six AIMer and three HAETAE profiles using the explicit test-only TLS signature schemes. | Retain 36 successful session rows including the expected signature profile. |
+| TC-043 | For every successful combination, separately omit the client certificate, replace the verifier's root on each side, request an incorrect server name, offer only X25519 and configure an incorrect client-chain OID on the server. | All 288 handshakes are rejected. Require the specific verifier or negotiation error from the rejecting endpoint. Setup errors, timeouts and generic child failures fail the test. |
+
+### TC-044 — ML-DSA bidirectional application messages
+
+Use the authenticated TC-041 sessions. Issue separate root, issuer, server
+and client certificates for each of ML-DSA-44, ML-DSA-65 and ML-DSA-87.
+Check the peer leaf's OpenSSL security bits (128, 192, 256 respectively),
+public key length and signature length on both endpoints.
+
+After ping and pong, exchange 1,000 request/reply pairs in each session.
+Cycle through 16, 256, 1,024, 4,096 and 16,385 bytes per message. Derive
+the expected binary payload from direction and sequence number at both
+ends. Reassemble partial reads and compare every byte before shutdown.
+
+Require 4,355,400 verified bytes per direction per session. Keep the
+issuance rows, negotiated group, signature scheme, sizes, message counts
+and close result. A missing profile or runtime pair fails the run. For the
+two-runtime matrix expect 12 sessions and 24,000 verified binary messages.
+
 ## Completion rule
 
-The final result is `PASS` only when TC-001 through TC-033 pass and every
-applicable profile is present. Build success alone is not functional proof.
+A full regression PASS requires TC-001 through TC-044 and every applicable
+profile. The focused `--mtls-only` result covers TC-041 through TC-044 only.

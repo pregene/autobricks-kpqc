@@ -1,6 +1,6 @@
 [package]
 name = "autobricks-kpqc"
-version = "1.0.4"
+version = "1.0.7"
 edition = "2024"
 rust-version = "1.85"
 license = "Proprietary"
