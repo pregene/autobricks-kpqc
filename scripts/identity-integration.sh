@@ -25,7 +25,7 @@ run_openssl()
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 umask 077
-printf '%s' 'Autobricks secure message 1.0.3' > "$work/message.bin"
+printf '%s' 'Autobricks secure message' > "$work/message.bin"
 
 echo "[IDENTITY][START] RSA-3072 private/public key issuance"
 run_openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 \
@@ -40,11 +40,11 @@ run_openssl req -new -x509 -config /dev/null -sha256 -days 1 \
     -subj '/CN=autobricks-kpqc-test' -addext 'basicConstraints=critical,CA:TRUE' \
     -addext 'keyUsage=critical,keyCertSign,digitalSignature,keyEncipherment' \
     -key "$work/private-key.pem" -out "$work/certificate.pem"
-run_openssl verify -CAfile "$work/certificate.pem" "$work/certificate.pem"
+run_openssl verify -check_ss_sig -CAfile "$work/certificate.pem" "$work/certificate.pem"
 run_openssl x509 -in "$work/certificate.pem" -pubkey -noout \
     -out "$work/certificate-public-key.pem"
 cmp "$work/public-key.pem" "$work/certificate-public-key.pem"
-echo "[CERTIFICATE][PASS] chain=self-signed public_key_match=PASS"
+echo "[TC-027][CERTIFICATE][PASS] self_signature=PASS public_key_match=PASS"
 
 echo "[RSA-OAEP][START] public encrypt and private decrypt"
 run_openssl pkeyutl -encrypt -pubin -inkey "$work/public-key.pem" \

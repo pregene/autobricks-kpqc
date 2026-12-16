@@ -19,15 +19,18 @@ The repository contains a Rust `cdylib` provider, pinned portable C reference
 implementations, an OpenSSL EVP benchmark and validation cases. The provider
 exposes every upstream parameter set: AIMer 128f/128s/192f/192s/256f/256s,
 HAETAE 2/3/5, NTRU+ 768/864/1152 and SMAUG-T 1/3/5/T.
-All 16 profiles passed key generation, raw public-key exchange and direct EVP
-tests on Linux x86-64 with OpenSSL 3.5.10 and 3.6.5. The
-[1.0.3 integration results](#version-103-integration-results) cover X.509
-certificate creation, RSA-OAEP encryption and signed, encrypted messages
-between two local processes.
+Version **1.0.4** passed public-key exchange and key-pair consistency tests
+on Linux x86-64 with OpenSSL 3.5.10 and 3.6.5. The [test report](REPORT.md)
+records 1,600 direct adapter vectors per build, four ordered runtime pairs,
+56 routine signed-message exchanges and a separate exhaustive run of 252.
+The two benchmarks contain 32,000 measured samples in total.
 
-This is not a released package. Allocation-failure injection, shared-key
-thread-race coverage and package installation verification remain required
-before release.
+The **v1.0.4** release includes `autobricks-kpqc-1.0.4-ubuntu-22.04.tar.gz`
+for Ubuntu 22.04 x86-64 development and integration testing. Verify the
+archive against the SHA-256 in the release notes. The enclosed README
+explains how to run the benchmark without root and install the module.
+Supply a shared OpenSSL installation separately. The extracted package
+passed all 16 profiles with OpenSSL 3.5.10 and 3.6.5.
 
 The initial implementation target is Linux x86-64 with OpenSSL 3.5 or later
 in the OpenSSL 3.x series. Support for another operating system,
@@ -293,10 +296,30 @@ certificates or TLS negotiation. The RSA/X.509 case in
 `scripts/identity-integration.sh` is explicitly an interoperability test using
 OpenSSL's default provider; it does not represent a KpqC certificate.
 
+### Key validation and exchange
+
+Use `EVP_PKEY_public_check_quick` on imported public keys and
+`EVP_PKEY_pairwise_check` on generated pairs. Quick validation checks the
+presence and exact lengths of selected key material. Import and public checks
+also validate the following encoding rules.
+
+| Family | Public encoding check | Full pair check |
+| --- | --- | --- |
+| AIMer | Fixed length. No unused field encodings. | Sign and verify a challenge. |
+| HAETAE | After the 32-byte seed, unpack 15-bit coefficients for modes 2/3 and 16-bit coefficients for mode 5. Reject values above 32256 or 64512 respectively. | Sign and verify a challenge. |
+| NTRU+ | Reject packed 12-bit coefficients at or above 3457. | Encapsulate, decapsulate and compare secrets in constant time. |
+| SMAUG-T | Fixed length. All packed values fit their fields. | Encapsulate, decapsulate and compare secrets in constant time. |
+
+A full check of a single public key cannot establish ownership. Full pair
+checks require fresh entropy and clear temporary buffers. Only the raw
+`OSSL_PKEY_PARAM_PUB_KEY` field is transferable. Match the declared profile
+to the expected profile before importing bytes. For example, AIMer-128f and
+AIMer-128s have equal public key sizes.
+
 ### Installed module configuration
 
-The canonical installed module location is
-`/usr/lib/autobricks/autobricks-kpqc.so`. A component that loads it through an
+The installed loader link `/usr/lib/autobricks-kpqc.so` resolves to
+`/usr/lib/autobricks/libautobricks_kpqc_1.0.4.so`. A component that loads it through an
 OpenSSL configuration file keeps that configuration under
 `/etc/autobricks/kpqc/`. For example:
 
@@ -314,7 +337,7 @@ autobricks-kpqc = kpqc_provider
 activate = 1
 
 [kpqc_provider]
-module = /usr/lib/autobricks/autobricks-kpqc.so
+module = /usr/lib/autobricks-kpqc.so
 activate = 1
 ```
 
@@ -351,8 +374,7 @@ Intermediate development binaries belong under `bin/`; only completed
 distribution packages belong under `build/`.
 
 [TESTCASE.md](TESTCASE.md) lists the acceptance criteria. [REPORT.md](REPORT.md)
-records the test environment, open cases and the 1.0.1 performance baseline
-of 1,000 samples per profile.
+records current evidence and retains the historical 1.0.1 measurements.
 
 Compilation or provider discovery alone is not functional proof. A supported
 combination requires direct signing and verification or encapsulation and
@@ -379,10 +401,55 @@ LD_LIBRARY_PATH=<openssl-libdir> \
     bin/bm-kpqc --provider-path ./bin/providers --samples 1000
 ```
 
-Reference vectors are checked with `scripts/kat.sh`; sanitizer coverage is
-run separately with `scripts/sanitize.sh --openssl-prefix <prefix>
---openssl-libdir <libdir>`. These test controls are not compiled into the
-release provider.
+Validation also requires Python 3.10+, GNU patch, coreutils, CMake and a
+POSIX threads implementation. Set `KPQC_ARCHIVES` to a directory containing
+the four original ZIP files named in [the manifest](vendor/manifest.json).
+Obtain each file from the repository root at its recorded `upstream_head`.
+The verifier checks archive digests before extraction, replays the patches
+in a temporary directory, and compares the files and license copies.
+Without the directory, TC-014 reports BLOCKED even if the local KATs pass.
+[The vector inventory](vendor/vectors.txt) lists every expected response
+file, hash and case count.
+
+For the full runtime matrix set `PREFIX35` and `PREFIX36` to the installation
+prefixes and `LIB35` and `LIB36` to their actual library directories. Run
+from the project root. Use `--exhaustive` on the validator to expand the
+signed-message matrix from 56 to 252 rows.
+
+```sh
+export KPQC_ARCHIVES
+scripts/validate.sh --openssl-prefix "$PREFIX35" --openssl-libdir "$LIB35" \
+    --peer-prefix "$PREFIX36" --peer-libdir "$LIB36"
+scripts/sanitize.sh --openssl-prefix "$PREFIX35" --openssl-libdir "$LIB35"
+scripts/sanitize.sh --openssl-prefix "$PREFIX35" --openssl-libdir "$LIB35" --tsan
+scripts/sanitize.sh --openssl-prefix "$PREFIX36" --openssl-libdir "$LIB36"
+scripts/sanitize.sh --openssl-prefix "$PREFIX36" --openssl-libdir "$LIB36" --tsan
+```
+
+Builds use `bin/<OpenSSL-version>/release/` with separate modules, child
+executables and Cargo targets. Each child checks its headers, loaded
+libcrypto and provider version. The validator leaves the primary build in
+`bin/providers/` and `bin/bm-kpqc`. The deterministic KAT generator and fault
+injection controls are confined to test programs.
+
+### Version 1.0.4 results
+
+| Test | OpenSSL 3.5.10 | OpenSSL 3.6.5 |
+| --- | --- | --- |
+| Reference regeneration and adapter replay | 1,600 + 1,600 cases | 1,600 + 1,600 cases |
+| Valid and mismatched key pairs, invalid imports and fault recovery | 16/16 | 16/16 |
+| Shared and mixed thread workloads at 2, 4, 8, 16 and 32 threads | 10/10 | 10/10 |
+| Default-provider RSA-OAEP and X.509 self-signature and key match | PASS | PASS |
+| Uninstrumented EVP benchmark | 16,000 samples | 16,000 samples |
+
+For each of the four sender/receiver runtime pairs, nine signature profiles
+passed verification and rejected an altered message, an altered signature
+and an unrelated key. All seven KEMs passed the direct ciphertext checks.
+NTRU+ returned failure for the modified ciphertext. SMAUG-T returned a
+different secret. Both rejected truncation. All 14 routine signed messages
+per pair passed transcript verification, exact decryption and independent
+tag rejection. The exhaustive run covers 63 combinations per pair and
+includes the routine subset.
 
 ## Version 1.0.3 integration results
 
@@ -400,7 +467,7 @@ Rust unit tests, the panic gate, nine separate signature profiles and
 concurrency tests with up to 32 workers. The [test report](REPORT.md#version-103-secure-communication-evidence)
 tracks these integration results separately from release readiness.
 
-### Certificate creation and RSA key exchange coverage
+## Certificate creation and RSA key exchange coverage
 
 [The identity test](scripts/identity-integration.sh) uses OpenSSL's default
 provider. Run it independently with the same installation prefix as above.
@@ -412,7 +479,7 @@ scripts/identity-integration.sh --openssl-prefix "$OPENSSL_PREFIX"
 1. Generate an RSA-3072 private key, derive its public key and check the
    public key. The script removes the temporary key files on exit.
 2. Create a one-day self-signed X.509 CA certificate using SHA-256. Supply
-   that same certificate as the trust anchor to `openssl verify`, then
+   that certificate as the trust anchor to `openssl verify -check_ss_sig`, then
    compare its extracted public key with the derived public key.
 3. Encrypt a fixed test message with the public key using RSA-OAEP with
    SHA-256. Decrypt it with the matching private key, compare the bytes and
@@ -423,12 +490,12 @@ It does not transport a session key or negotiate TLS. TC-027 covers a single
 explicitly trusted RSA certificate. It does not exercise a CA-issued leaf
 chain or KpqC certificate encoding.
 
-### Encrypted message exchange between processes
+## Encrypted message exchange between processes
 
 The [process test](src/test/process_kpqc.c) runs as part of
 [`scripts/validate.sh`](scripts/validate.sh). Each process loads its own
 provider and retains its private key. The two processes communicate over
-local pipes.
+a local socket pair. Each key is preceded by its profile name.
 
 ```mermaid
 sequenceDiagram
@@ -438,7 +505,7 @@ sequenceDiagram
     R->>S: KEM public key
     S->>S: Encapsulate a shared secret and derive the AES key
     S->>S: Encrypt the message with AES-256-GCM
-    S->>S: Generate an AIMer key pair and sign the transcript digest
+    S->>S: Generate an AIMer or HAETAE key pair and sign the transcript digest
     S->>R: KEM ciphertext, encrypted message, IV, tag, signing public key and signature
     R->>R: Verify the signature and decapsulate the secret
     R->>R: Derive the AES key, authenticate and decrypt
@@ -451,11 +518,11 @@ the signature using the public key supplied with the message. This verifies
 the signature under that key. The test has no independent binding between
 the key and a trusted sender identity.
 
-| Recipient KEM profiles | Sender signature profile |
+| Recipient KEM profiles | Routine sender signature profiles |
 | --- | --- |
-| NTRUplus-768, SMAUG-T-1, SMAUG-T-T | AIMer-128f |
-| NTRUplus-864, SMAUG-T-3 | AIMer-192f |
-| NTRUplus-1152, SMAUG-T-5 | AIMer-256f |
+| NTRUplus-768, SMAUG-T-1, SMAUG-T-T | AIMer-128f and HAETAE-2 |
+| NTRUplus-864, SMAUG-T-3 | AIMer-192f and HAETAE-3 |
+| NTRUplus-1152, SMAUG-T-5 | AIMer-256f and HAETAE-5 |
 
 ## Runtime and packaging conventions
 

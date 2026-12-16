@@ -74,6 +74,10 @@ help_banner=$(
     echo "ERROR [KPQC-BM:9210] reason=HELP_BANNER_MISMATCH" >&2
     exit 1
 }
+for section in Usage "Global options" Examples
+do
+    LD_LIBRARY_PATH="$openssl_libdir" bin/bm-kpqc --help | grep -Fx "$section" >/dev/null
+done
 echo "[PANIC-GATE][PASS] PG-003 banner and help"
 
 expect_status()
@@ -82,14 +86,21 @@ expect_status()
     name=$2
     shift 2
     set +e
-    "$@" >/dev/null 2>&1
+    diagnostic=$("$@" 2>&1)
     status=$?
     set -e
     if [ "$status" -ne "$expected" ]; then
         echo "ERROR [KPQC-BM:9210] reason=EXIT_STATUS_MISMATCH case=$name expected=$expected actual=$status" >&2
         exit 1
     fi
-    echo "[PANIC-GATE][PASS] $name exit=$status"
+    case "$name" in
+        PG-004A) code=9201 ;;
+        PG-004B|PG-004C) code=9209 ;;
+        PG-004D) code=9210 ;;
+        *) exit 1 ;;
+    esac
+    printf '%s\n' "$diagnostic" | grep -F "ERROR [KPQC-BM:$code] reason=" >/dev/null
+    echo "[PANIC-GATE][PASS] $name exit=$status code=$code"
 }
 
 echo "[PANIC-GATE][START] PG-004 controlled invalid-input exits"

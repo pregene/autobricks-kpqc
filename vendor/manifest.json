@@ -1,5 +1,6 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
+  "vector_inventory": "vendor/vectors.txt",
   "adopted_at": "2026-12-15",
   "adopted_timezone": "Asia/Seoul",
   "components": [

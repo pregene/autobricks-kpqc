@@ -124,17 +124,26 @@ static EVP_PKEY *round_trip_public_key(OSSL_LIB_CTX *library_context,
     OSSL_PARAM *keypair = NULL;
     const OSSL_PARAM *first;
     const OSSL_PARAM *second;
+    EVP_PKEY_CTX *check = EVP_PKEY_CTX_new_from_pkey(library_context, source, PROPERTIES);
+    int consistent = check && EVP_PKEY_pairwise_check(check) == 1;
+    EVP_PKEY_CTX_free(check);
+    if (!consistent)
+        goto cleanup;
     if (EVP_PKEY_todata(source, EVP_PKEY_PUBLIC_KEY, &exported) <= 0)
         goto cleanup;
-    if (EVP_PKEY_todata(source, EVP_PKEY_KEYPAIR, &keypair) > 0)
+    if (exported == NULL || exported[0].key == NULL || exported[1].key != NULL ||
+        EVP_PKEY_todata(source, EVP_PKEY_KEYPAIR, &keypair) > 0 || keypair != NULL ||
+        EVP_PKEY_todata(source, EVP_PKEY_PRIVATE_KEY, &keypair) > 0 || keypair != NULL)
         goto cleanup;
     ERR_clear_error();
     context = EVP_PKEY_CTX_new_from_name(library_context, name, PROPERTIES);
     if (context == NULL || EVP_PKEY_fromdata_init(context) <= 0 ||
-        EVP_PKEY_fromdata(context, &imported, EVP_PKEY_PUBLIC_KEY, exported) <=
-            0 ||
-        EVP_PKEY_todata(imported, EVP_PKEY_PUBLIC_KEY, &reexported) <= 0)
+        EVP_PKEY_fromdata(context, &imported, EVP_PKEY_PUBLIC_KEY, exported) <= 0 ||
+        EVP_PKEY_todata(imported, EVP_PKEY_PUBLIC_KEY, &reexported) <= 0) {
+        EVP_PKEY_free(imported);
+        imported = NULL;
         goto cleanup;
+    }
     first = OSSL_PARAM_locate_const(exported, OSSL_PKEY_PARAM_PUB_KEY);
     second = OSSL_PARAM_locate_const(reexported, OSSL_PKEY_PARAM_PUB_KEY);
     if (first == NULL || second == NULL || first->data == NULL ||
@@ -232,7 +241,7 @@ static int benchmark_signature(OSSL_LIB_CTX *library_context, const char *name,
     if (EVP_DigestVerifyInit_ex(verify_context, NULL, NULL, library_context,
                                 PROPERTIES, key, NULL) <= 0 ||
         EVP_DigestVerify(verify_context, signature, signature_length, message,
-                         sizeof(message) - 1) == 1)
+                         sizeof(message) - 1) != 0)
         goto cleanup;
     ERR_clear_error();
     signature[0] ^= 1U;
@@ -369,6 +378,9 @@ static int benchmark_kem(OSSL_LIB_CTX *library_context, const char *name,
         int tampered_status = EVP_PKEY_decapsulate(
             recipient, recipient_secret, &recipient_length, ciphertext,
             ciphertext_length);
+        int explicit_rejection = strncmp(name, "NTRUplus-", 9) == 0;
+        if (tampered_status != (explicit_rejection ? 0 : 1))
+            goto cleanup;
         if (tampered_status > 0 &&
             (recipient_length != sender_length ||
              CRYPTO_memcmp(sender_secret, recipient_secret, sender_length) == 0))
@@ -380,7 +392,7 @@ static int benchmark_kem(OSSL_LIB_CTX *library_context, const char *name,
     recipient_length = secret_capacity;
     if (EVP_PKEY_decapsulate_init(recipient, NULL) <= 0 ||
         EVP_PKEY_decapsulate(recipient, recipient_secret, &recipient_length,
-                             ciphertext, ciphertext_length - 1) > 0)
+                             ciphertext, ciphertext_length - 1) != 0)
         goto cleanup;
     ERR_clear_error();
     printf("functional profile=%s shared_secret_match=PASS "
@@ -489,7 +501,8 @@ int main(int argc, char **argv)
         goto cleanup;
 
     puts(BANNER);
-    printf("OpenSSL %s\n", OpenSSL_version(OPENSSL_VERSION));
+    printf("headers=%s runtime=%s\n", OPENSSL_VERSION_TEXT,
+           OpenSSL_version(OPENSSL_VERSION));
     printf("samples=%zu\n", sample_count);
     {
         static const char *signature_profiles[] = {

@@ -1,7 +1,7 @@
-diff --git a/vendor/ntruplus/NTRU+768/kat/PQCgenKAT_kem.c b/vendor/ntruplus/NTRU+768/kat/PQCgenKAT_kem.c
---- a/vendor/ntruplus/NTRU+768/kat/PQCgenKAT_kem.c
-+++ b/vendor/ntruplus/NTRU+768/kat/PQCgenKAT_kem.c
-@@ -75,2 +75,6 @@ int main(void)
+diff --git a/vendor/ntruplus/NTRU+1152/kat/PQCgenKAT_kem.c b/vendor/ntruplus/NTRU+1152/kat/PQCgenKAT_kem.c
+--- a/vendor/ntruplus/NTRU+1152/kat/PQCgenKAT_kem.c
++++ b/vendor/ntruplus/NTRU+1152/kat/PQCgenKAT_kem.c
+@@ -75,2 +75,6 @@
 -        if ( FindMarker(fp_req, "count = ") )
 -            fscanf(fp_req, "%d", &count);
 +        if ( FindMarker(fp_req, "count = ") ) {
@@ -10,10 +10,19 @@ diff --git a/vendor/ntruplus/NTRU+768/kat/PQCgenKAT_kem.c b/vendor/ntruplus/NTRU
 +                return KAT_DATA_ERROR;
 +            }
 +        }
-diff --git a/vendor/ntruplus/NTRU+864/kat/PQCgenKAT_kem.c b/vendor/ntruplus/NTRU+864/kat/PQCgenKAT_kem.c
---- a/vendor/ntruplus/NTRU+864/kat/PQCgenKAT_kem.c
-+++ b/vendor/ntruplus/NTRU+864/kat/PQCgenKAT_kem.c
-@@ -75,2 +75,6 @@ int main(void)
+diff --git a/vendor/ntruplus/NTRU+1152/kat/rng.c b/vendor/ntruplus/NTRU+1152/kat/rng.c
+--- a/vendor/ntruplus/NTRU+1152/kat/rng.c
++++ b/vendor/ntruplus/NTRU+1152/kat/rng.c
+@@ -73 +73 @@
+-        if ( xlen <= (16-ctx->buffer_pos) ) { // buffer has what we need
++        if ( xlen <= (unsigned long)(16-ctx->buffer_pos) ) { // buffer has what we need
+@@ -129,0 +130,2 @@
++
++    (void)security_strength;
+diff --git a/vendor/ntruplus/NTRU+768/kat/PQCgenKAT_kem.c b/vendor/ntruplus/NTRU+768/kat/PQCgenKAT_kem.c
+--- a/vendor/ntruplus/NTRU+768/kat/PQCgenKAT_kem.c
++++ b/vendor/ntruplus/NTRU+768/kat/PQCgenKAT_kem.c
+@@ -75,2 +75,6 @@
 -        if ( FindMarker(fp_req, "count = ") )
 -            fscanf(fp_req, "%d", &count);
 +        if ( FindMarker(fp_req, "count = ") ) {
@@ -25,34 +34,16 @@ diff --git a/vendor/ntruplus/NTRU+864/kat/PQCgenKAT_kem.c b/vendor/ntruplus/NTRU
 diff --git a/vendor/ntruplus/NTRU+768/kat/rng.c b/vendor/ntruplus/NTRU+768/kat/rng.c
 --- a/vendor/ntruplus/NTRU+768/kat/rng.c
 +++ b/vendor/ntruplus/NTRU+768/kat/rng.c
-@@ -72 +72 @@ int randombytes(unsigned char *x, unsigned long long xlen)
+@@ -73 +73 @@
 -        if ( xlen <= (16-ctx->buffer_pos) ) { // buffer has what we need
 +        if ( xlen <= (unsigned long)(16-ctx->buffer_pos) ) { // buffer has what we need
-@@ -130,0 +131,2 @@ randombytes_init(unsigned char *entropy_input,
+@@ -129,0 +130,2 @@
 +
 +    (void)security_strength;
-diff --git a/vendor/ntruplus/NTRU+864/kat/rng.c b/vendor/ntruplus/NTRU+864/kat/rng.c
---- a/vendor/ntruplus/NTRU+864/kat/rng.c
-+++ b/vendor/ntruplus/NTRU+864/kat/rng.c
-@@ -72 +72 @@ int randombytes(unsigned char *x, unsigned long long xlen)
--        if ( xlen <= (16-ctx->buffer_pos) ) { // buffer has what we need
-+        if ( xlen <= (unsigned long)(16-ctx->buffer_pos) ) { // buffer has what we need
-@@ -130,0 +131,2 @@ randombytes_init(unsigned char *entropy_input,
-+
-+    (void)security_strength;
-diff --git a/vendor/ntruplus/NTRU+1152/kat/rng.c b/vendor/ntruplus/NTRU+1152/kat/rng.c
---- a/vendor/ntruplus/NTRU+1152/kat/rng.c
-+++ b/vendor/ntruplus/NTRU+1152/kat/rng.c
-@@ -72 +72 @@ int randombytes(unsigned char *x, unsigned long long xlen)
--        if ( xlen <= (16-ctx->buffer_pos) ) { // buffer has what we need
-+        if ( xlen <= (unsigned long)(16-ctx->buffer_pos) ) { // buffer has what we need
-@@ -130,0 +131,2 @@ randombytes_init(unsigned char *entropy_input,
-+
-+    (void)security_strength;
-diff --git a/vendor/ntruplus/NTRU+1152/kat/PQCgenKAT_kem.c b/vendor/ntruplus/NTRU+1152/kat/PQCgenKAT_kem.c
---- a/vendor/ntruplus/NTRU+1152/kat/PQCgenKAT_kem.c
-+++ b/vendor/ntruplus/NTRU+1152/kat/PQCgenKAT_kem.c
-@@ -75,2 +75,6 @@ int main(void)
+diff --git a/vendor/ntruplus/NTRU+864/kat/PQCgenKAT_kem.c b/vendor/ntruplus/NTRU+864/kat/PQCgenKAT_kem.c
+--- a/vendor/ntruplus/NTRU+864/kat/PQCgenKAT_kem.c
++++ b/vendor/ntruplus/NTRU+864/kat/PQCgenKAT_kem.c
+@@ -75,2 +75,6 @@
 -        if ( FindMarker(fp_req, "count = ") )
 -            fscanf(fp_req, "%d", &count);
 +        if ( FindMarker(fp_req, "count = ") ) {
@@ -61,3 +52,12 @@ diff --git a/vendor/ntruplus/NTRU+1152/kat/PQCgenKAT_kem.c b/vendor/ntruplus/NTR
 +                return KAT_DATA_ERROR;
 +            }
 +        }
+diff --git a/vendor/ntruplus/NTRU+864/kat/rng.c b/vendor/ntruplus/NTRU+864/kat/rng.c
+--- a/vendor/ntruplus/NTRU+864/kat/rng.c
++++ b/vendor/ntruplus/NTRU+864/kat/rng.c
+@@ -73 +73 @@
+-        if ( xlen <= (16-ctx->buffer_pos) ) { // buffer has what we need
++        if ( xlen <= (unsigned long)(16-ctx->buffer_pos) ) { // buffer has what we need
+@@ -129,0 +130,2 @@
++
++    (void)security_strength;

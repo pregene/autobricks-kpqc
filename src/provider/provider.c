@@ -1,5 +1,6 @@
 #include "native.h"
 #include <openssl/core.h>
+#include <openssl/crypto.h>
 #include <openssl/core_dispatch.h>
 #include <openssl/core_names.h>
 #include <openssl/params.h>
@@ -245,12 +246,80 @@ static int key_has(const void *key_data, int selection)
     return 1;
 }
 
+/* The pinned NTRU+ and HAETAE encodings pack little-endian coefficients.
+ * AIMer and SMAUG-T have no unused coefficient encodings. */
+static int public_encoding(const struct profile *p, const unsigned char *data,
+                           size_t length)
+{
+    unsigned width, limit;
+    size_t offset = 0;
+    if (p == &profile_ntruplus_768 || p == &profile_ntruplus_864 ||
+        p == &profile_ntruplus_1152) {
+        width = 12;
+        limit = 3457;
+    } else if (p == &profile_haetae_2 || p == &profile_haetae_3 ||
+               p == &profile_haetae_5) {
+        offset = 32; /* HAETAE seed */
+        width = p == &profile_haetae_5 ? 16 : 15;
+        limit = width == 16 ? 64513 : 32257;
+    } else {
+        return 1;
+    }
+    unsigned bits = 0, packed = 0;
+    for (; offset < length; ++offset) {
+        packed |= (unsigned)data[offset] << bits;
+        bits += 8;
+        if (bits >= width) {
+            if ((packed & ((1u << width) - 1)) >= limit)
+                return 0;
+            packed >>= width;
+            bits -= width;
+        }
+    }
+    return bits == 0;
+}
+
+static int consistent_pair(const struct key *key, size_t capacity, size_t n)
+{
+    static const unsigned char challenge[] = "Autobricks KpqC key validation";
+    const struct profile *p = key->profile;
+    unsigned char *result = malloc(capacity);
+    unsigned char *sent = NULL, *received = NULL;
+    int ok = 0;
+    if (result == NULL)
+        return 0;
+    if (p->kind == SIGNATURE) {
+        size_t length = capacity;
+        ok = p->sign(result, &length, challenge, sizeof(challenge) - 1,
+                     key->private_key, entropy, key->provider) == 0 &&
+             length <= capacity &&
+             p->verify(result, length, challenge, sizeof(challenge) - 1,
+                       key->public_key) == 0;
+    } else {
+        sent = malloc(n);
+        received = malloc(n);
+        ok = sent && received &&
+             p->encapsulate(result, sent, key->public_key, entropy, key->provider) == 0 &&
+             p->decapsulate(received, result, key->private_key) == 0 &&
+             CRYPTO_memcmp(sent, received, n) == 0;
+    }
+    if (sent) cleanse(sent, n);
+    if (received) cleanse(received, n);
+    cleanse(result, capacity);
+    free(sent);
+    free(received);
+    free(result);
+    return ok;
+}
+
 static int key_validate(const void *key, int selection, int check_type)
 {
     const struct key *value = key;
     size_t public_length = 0, private_length = 0, result_length = 0;
     size_t secret_length = 0;
-    (void)check_type;
+    if (check_type != OSSL_KEYMGMT_VALIDATE_FULL_CHECK &&
+        check_type != OSSL_KEYMGMT_VALIDATE_QUICK_CHECK)
+        return 0;
     if (!key_has(key, selection) || value == NULL)
         return 0;
     sizes(value->profile, &public_length, &private_length, &result_length,
@@ -261,6 +330,12 @@ static int key_validate(const void *key, int selection, int check_type)
     if ((selection & OSSL_KEYMGMT_SELECT_PRIVATE_KEY) != 0 &&
         value->private_length != private_length)
         return 0;
+    if ((selection & OSSL_KEYMGMT_SELECT_PUBLIC_KEY) &&
+        !public_encoding(value->profile, value->public_key, public_length))
+        return 0;
+    if ((selection & OSSL_KEYMGMT_SELECT_KEYPAIR) == OSSL_KEYMGMT_SELECT_KEYPAIR &&
+        check_type == OSSL_KEYMGMT_VALIDATE_FULL_CHECK)
+        return consistent_pair(value, result_length, secret_length);
     return 1;
 }
 
@@ -285,7 +360,7 @@ static int key_import(void *key_data, int selection,
     unsigned char *public_key;
     size_t public_length = 0, private_length = 0, result_length = 0;
     size_t secret_length = 0;
-    if (key == NULL || parameters == NULL ||
+    if (key == NULL || key->private_key != NULL || parameters == NULL ||
         (selection & OSSL_KEYMGMT_SELECT_PUBLIC_KEY) == 0 ||
         (selection & OSSL_KEYMGMT_SELECT_PRIVATE_KEY) != 0 ||
         parameter_count(parameters, OSSL_PKEY_PARAM_PUB_KEY) != 1 ||
@@ -298,7 +373,8 @@ static int key_import(void *key_data, int selection,
     if (public_parameter == NULL ||
         public_parameter->data_type != OSSL_PARAM_OCTET_STRING ||
         public_parameter->data == NULL ||
-        public_parameter->data_size != public_length)
+        public_parameter->data_size != public_length ||
+        !public_encoding(key->profile, public_parameter->data, public_length))
         return 0;
     public_key = malloc(public_length);
     if (public_key == NULL)

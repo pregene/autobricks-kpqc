@@ -6,10 +6,13 @@ project_dir=$(CDPATH= cd -- "$script_dir/.." && pwd)
 openssl_prefix=${OPENSSL_PREFIX:-}
 openssl_libdir=${OPENSSL_LIBDIR:-}
 
+mode=address,undefined
+option=
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --openssl-prefix) openssl_prefix=$2; shift 2 ;;
         --openssl-libdir) openssl_libdir=$2; shift 2 ;;
+        --tsan) mode=thread; option=--tsan; shift ;;
         *) exit 2 ;;
     esac
 done
@@ -25,18 +28,24 @@ fi
 
 cd "$project_dir"
 version=$(cat VERSION)
-CFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' \
-RUSTFLAGS='-C link-arg=-fsanitize=address -C link-arg=-fsanitize=undefined' \
-CARGO_TARGET_DIR=bin/cargo-sanitize OPENSSL_DIR="$openssl_prefix" \
-OPENSSL_LIBDIR="$openssl_libdir" LD_LIBRARY_PATH="$openssl_libdir" cargo build
-mkdir -p bin/providers-sanitize
-cp bin/cargo-sanitize/debug/libautobricks_kpqc.so \
-    bin/providers-sanitize/autobricks-kpqc.so
+export OPENSSL_DIR="$openssl_prefix" OPENSSL_LIBDIR="$openssl_libdir"
+export LD_LIBRARY_PATH="$openssl_libdir"
+runtime=$("$openssl_prefix/bin/openssl" version | cut -d' ' -f2)
+out="$project_dir/bin/$runtime/$mode"
+export CARGO_TARGET_DIR="$out/cargo"
+export CFLAGS="-fsanitize=$mode -fno-omit-frame-pointer"
+export RUSTFLAGS="-C link-arg=-fsanitize=$mode"
+export SAN_FLAGS="$CFLAGS -no-pie"
+export ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 TSAN_OPTIONS=halt_on_error=1
+echo "TEST CATEGORY: TC-023 TC-031 SANITIZERS mode=$mode runtime=$runtime"
+cargo build
+mkdir -p "$out/providers"
+cp "$CARGO_TARGET_DIR/debug/libautobricks_kpqc.so" "$out/providers/autobricks-kpqc.so"
+sh scripts/native-tests.sh "$out" "$CARGO_TARGET_DIR/debug/libautobricks_kpqc.rlib" "$option"
+[ "$mode" != thread ] || exit 0
 cc -std=c11 -D_POSIX_C_SOURCE=200809L \
     -DAUTOBRICKS_KPQC_VERSION="$version" -Wall -Wextra -Werror \
-    -fsanitize=address,undefined -fno-omit-frame-pointer \
-    -I"$openssl_prefix/include" benchmark/bm_kpqc.c \
-    -L"$openssl_libdir" -lcrypto -ldl -pthread -o bin/bm-kpqc-sanitize
-ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 \
-LD_LIBRARY_PATH="$openssl_libdir" bin/bm-kpqc-sanitize \
-    --provider-path "$project_dir/bin/providers-sanitize" --samples 1
+    $SAN_FLAGS -I"$openssl_prefix/include" benchmark/bm_kpqc.c \
+    -L"$openssl_libdir" -lcrypto -ldl -pthread -o "$out/bm-kpqc"
+"$out/bm-kpqc" --provider-path "$out/providers" --samples 1
+python3 scripts/matrix.py "$out" "$openssl_libdir" "$runtime"

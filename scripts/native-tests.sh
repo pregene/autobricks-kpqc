@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+# Called after Cargo has built both the module and its adapter archive.
+out=$1
+archive=$2
+version=$(cat VERSION)
+export LD_LIBRARY_PATH="$OPENSSL_LIBDIR"
+compile_test()
+{
+    name=$1
+    shift
+    # SAN_FLAGS contains compiler/linker options from sanitize.sh.
+    cc -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Werror \
+        -DAUTOBRICKS_KPQC_VERSION="$version" -I"$OPENSSL_DIR/include" \
+        -Isrc/native ${SAN_FLAGS:-} "src/test/$name.c" "$@" \
+        -L"$OPENSSL_LIBDIR" -lcrypto -ldl -pthread -o "$out/$name"
+}
+
+echo "TEST CATEGORY: TC-030 SHARED PROVIDER THREADS"
+compile_test thread_kpqc
+timeout 130 "$out/thread_kpqc" "$out/providers"
+if [ "${3:-}" = "--tsan" ]; then
+    echo "[TC-031][PASS] thread sanitizer"
+    exit 0
+fi
+echo "TEST CATEGORY: TC-018 TC-021 TC-028 KEY VALIDATION AND RECOVERY"
+compile_test key_validation "$archive"
+timeout 340 "$out/key_validation" "$out/providers"
+echo "TEST CATEGORY: TC-029 ADAPTER KNOWN-ANSWER TESTS"
+common=vendor/aimer/Reference_Implementation/common
+compile_test adapter_kat -I"$common" "$common/rng.c" "$common/aes.c" "$archive"
+timeout 900 "$out/adapter_kat"
+compile_test process_kpqc

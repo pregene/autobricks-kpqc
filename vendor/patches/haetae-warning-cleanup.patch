@@ -1,13 +1,13 @@
 diff --git a/vendor/haetae/reference_implementation/src/sign.c b/vendor/haetae/reference_implementation/src/sign.c
 --- a/vendor/haetae/reference_implementation/src/sign.c
 +++ b/vendor/haetae/reference_implementation/src/sign.c
-@@ -344 +344,2 @@ int crypto_sign_signature(uint8_t *sig, size_t *siglen, const uint8_t *m,
+@@ -345 +345,2 @@
 -  memcpy(pre + 1, ctx, ctxlen);
 +  if (ctxlen > 0)
 +    memcpy(pre + 1, ctx, ctxlen);
-@@ -507 +506,0 @@ int crypto_sign_verify(const uint8_t *sig, size_t siglen, const uint8_t *m,
+@@ -507 +507,0 @@
 -  size_t i;
-@@ -513 +513,2 @@ int crypto_sign_verify(const uint8_t *sig, size_t siglen, const uint8_t *m,
+@@ -514 +514,2 @@
 -  memcpy(pre + 1, ctx, ctxlen);
 +  if (ctxlen > 0)
 +    memcpy(pre + 1, ctx, ctxlen);

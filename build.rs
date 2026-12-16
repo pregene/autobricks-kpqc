@@ -181,6 +181,8 @@ fn build_haetae(profile: &str, mode: &str) {
         "haetae",
         profile,
         &[
+            "sign_context",
+            "verify_context",
             "randombytes",
             "public_key_bytes",
             "private_key_bytes",
@@ -366,7 +368,7 @@ fn build_smaug_t(profile: &str, mode: &str) {
 fn build_provider() {
     let openssl_directory = env::var_os("OPENSSL_DIR")
         .map(PathBuf::from)
-        .expect("OPENSSL_DIR must identify an OpenSSL 3.5 installation");
+        .expect("OPENSSL_DIR must identify an OpenSSL 3.5 or 3.6 installation");
     let include_directory = openssl_directory.join("include");
     let library_directory = env::var_os("OPENSSL_LIBDIR")
         .map(PathBuf::from)
@@ -402,6 +404,8 @@ fn build_provider() {
 }
 
 fn main() {
+    println!("cargo:rerun-if-changed=VERSION");
+    assert_eq!(include_str!("VERSION").trim(), env!("CARGO_PKG_VERSION"));
     emit_rerun_tree(Path::new("src/native"));
     emit_rerun_tree(Path::new("src/provider"));
     emit_rerun_tree(Path::new("vendor"));

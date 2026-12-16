@@ -1,52 +1,30 @@
-diff --git a/vendor/smaug-t/reference_implementation/src/hwt.c b/vendor/smaug-t/reference_implementation/src/hwt.c
---- a/vendor/smaug-t/reference_implementation/src/hwt.c
-+++ b/vendor/smaug-t/reference_implementation/src/hwt.c
-@@ -19,2 +19,2 @@ static void load16_littleendian(uint16_t *out, size_t outlen,
--    int pos = 0;
--    for (int i = 0; i < outlen; ++i) {
-+    size_t pos = 0;
-+    for (size_t i = 0; i < outlen; ++i) {
 diff --git a/vendor/smaug-t/reference_implementation/src/dg.c b/vendor/smaug-t/reference_implementation/src/dg.c
 --- a/vendor/smaug-t/reference_implementation/src/dg.c
 +++ b/vendor/smaug-t/reference_implementation/src/dg.c
-@@ -83,2 +83,4 @@ int d_gaussian(poly *op, const uint8_t *seed, uint8_t nonce) {
+@@ -83,2 +83,4 @@
 -            op->coeffs[i + k] = (((-sign) ^ op->coeffs[i + k]) + sign)
 -                                << SMAUGT_MODULUS_16_LOG_Q;
 +            op->coeffs[i + k] =
 +                (uint16_t)((uint32_t)(uint16_t)(((-sign) ^
 +                           op->coeffs[i + k]) + sign)
 +                           << SMAUGT_MODULUS_16_LOG_Q);
-diff --git a/vendor/smaug-t/reference_implementation/src/poly.c b/vendor/smaug-t/reference_implementation/src/poly.c
---- a/vendor/smaug-t/reference_implementation/src/poly.c
-+++ b/vendor/smaug-t/reference_implementation/src/poly.c
-@@ -136,2 +136,3 @@ void vec_vec_mult_add(poly *r, const vec_k *a, const vec_k *b, uint8_t mod) {
--    for (j = 0; j < SMAUGT_N; ++j)
--        res.coeffs[j] <<= mod;
-+    for (j = 0; j < SMAUGT_N; ++j)
-+        res.coeffs[j] =
-+            (uint16_t)((uint32_t)(uint16_t)res.coeffs[j] << mod);
-@@ -165,2 +165,4 @@ void matrix_vec_mult(vec_k *r, const matrix *a, const vec_k *b) {
--        for (j = 0; j < SMAUGT_N; ++j)
--            r->vec[i].coeffs[j] <<= SMAUGT_MODULUS_16_LOG_Q;
-+        for (j = 0; j < SMAUGT_N; ++j)
-+            r->vec[i].coeffs[j] =
-+                (uint16_t)((uint32_t)(uint16_t)r->vec[i].coeffs[j]
-+                           << SMAUGT_MODULUS_16_LOG_Q);
-@@ -195,2 +195,3 @@ void matrix_vec_mult_sub(vec_k *r, const matrix *a, const vec_k *b) {
--        for (j = 0; j < SMAUGT_N; ++j)
--            res.coeffs[j] <<= SMAUGT_MODULUS_16_LOG_Q;
-+        for (j = 0; j < SMAUGT_N; ++j)
-+            res.coeffs[j] = (uint16_t)((uint32_t)(uint16_t)res.coeffs[j]
-+                                      << SMAUGT_MODULUS_16_LOG_Q);
+diff --git a/vendor/smaug-t/reference_implementation/src/hwt.c b/vendor/smaug-t/reference_implementation/src/hwt.c
+--- a/vendor/smaug-t/reference_implementation/src/hwt.c
++++ b/vendor/smaug-t/reference_implementation/src/hwt.c
+@@ -19,2 +19,2 @@
+-    int pos = 0;
+-    for (int i = 0; i < outlen; ++i) {
++    size_t pos = 0;
++    for (size_t i = 0; i < outlen; ++i) {
 diff --git a/vendor/smaug-t/reference_implementation/src/indcpa.c b/vendor/smaug-t/reference_implementation/src/indcpa.c
 --- a/vendor/smaug-t/reference_implementation/src/indcpa.c
 +++ b/vendor/smaug-t/reference_implementation/src/indcpa.c
-@@ -160 +160,3 @@ int indcpa_dec(uint8_t *m, const uint8_t *sk, const uint8_t *ct) {
+@@ -161 +161,3 @@
 -        delta.coeffs[i] <<= SMAUGT_MODULUS_16_LOG_P_PRIME;
 +        delta.coeffs[i] =
 +            (uint16_t)((uint32_t)(uint16_t)delta.coeffs[i]
 +                       << SMAUGT_MODULUS_16_LOG_P_PRIME);
-@@ -163 +165,3 @@ int indcpa_dec(uint8_t *m, const uint8_t *sk, const uint8_t *ct) {
+@@ -164 +166,3 @@
 -            c1.vec[i].coeffs[j] <<= SMAUGT_MODULUS_16_LOG_P;
 +            c1.vec[i].coeffs[j] =
 +                (uint16_t)((uint32_t)(uint16_t)c1.vec[i].coeffs[j]
@@ -102,3 +80,19 @@ diff --git a/vendor/smaug-t/reference_implementation/src/packring.c b/vendor/sma
 @@ -461 +461 @@
 -void unpack_R2_11(poly *data, const uint8_t bytes[SMAUGT_PKPOLY_BYTES]) {
 +void unpack_R2_11(poly *data, const uint8_t *bytes) {
+diff --git a/vendor/smaug-t/reference_implementation/src/poly.c b/vendor/smaug-t/reference_implementation/src/poly.c
+--- a/vendor/smaug-t/reference_implementation/src/poly.c
++++ b/vendor/smaug-t/reference_implementation/src/poly.c
+@@ -137 +137,2 @@
+-        res.coeffs[j] <<= mod;
++        res.coeffs[j] =
++            (uint16_t)((uint32_t)(uint16_t)res.coeffs[j] << mod);
+@@ -166 +167,3 @@
+-            r->vec[i].coeffs[j] <<= SMAUGT_MODULUS_16_LOG_Q;
++            r->vec[i].coeffs[j] =
++                (uint16_t)((uint32_t)(uint16_t)r->vec[i].coeffs[j]
++                           << SMAUGT_MODULUS_16_LOG_Q);
+@@ -196 +199,2 @@
+-            res.coeffs[j] <<= SMAUGT_MODULUS_16_LOG_Q;
++            res.coeffs[j] = (uint16_t)((uint32_t)(uint16_t)res.coeffs[j]
++                                      << SMAUGT_MODULUS_16_LOG_Q);

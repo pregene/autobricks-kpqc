@@ -1,7 +1,7 @@
 # Autobricks KpqC Test Cases
 
 This document defines the complete functional and performance test scope for
-Autobricks KpqC 1.0.2. Test evidence and measured results are recorded in
+Autobricks KpqC 1.0.4. Test evidence and measured results are recorded in
 `REPORT.md`.
 
 ## Profile matrix
@@ -19,7 +19,7 @@ run is incomplete when any listed profile is skipped.
 ## TC-001 — Pinned upstream source
 
 - Objective: prove that each vendored source tree is the recorded upstream
-  HEAD and has not changed after acquisition.
+  revision with only the recorded local patches applied.
 - Preconditions: `vendor/manifest.json` and all four source trees exist.
 - Procedure: verify repository URL, commit ID, archive SHA-256, extraction
   directory, license file and enabled profile list.
@@ -30,7 +30,7 @@ run is incomplete when any listed profile is skipped.
 
 - Objective: prove that the Rust library and native adapters handle successful
   operations, malformed input and entropy failure safely.
-- Preconditions: Rust 1.85 or later, a C11 compiler and OpenSSL 3.5 headers and
+- Preconditions: Rust 1.85 or later, a C11 compiler and OpenSSL 3.5 or 3.6 headers and
   libraries.
 - Procedure: run `cargo test` with successful and failing entropy callbacks.
 - Expected result: all native tests pass; failed randomized operations do not
@@ -40,7 +40,7 @@ run is incomplete when any listed profile is skipped.
 ## TC-003 — Build, provider loading and discovery
 
 - Objective: prove that all native profile variants and the OpenSSL provider
-  build and load with OpenSSL 3.5.
+  build and load with both supported OpenSSL installations.
 - Procedure: build release mode, load the resulting shared object, and query
   provider, key-manager, signature and KEM lists.
 - Expected result: the provider is active and all 16 profiles are discoverable.
@@ -69,7 +69,7 @@ run is incomplete when any listed profile is skipped.
 - Objective: ensure a modified signature is not accepted.
 - Procedure: flip one bit in a valid signature and verify it with the matching
   public key for every signature profile.
-- Expected result: verification does not return success.
+- Expected result: verification returns zero after successful setup.
 - Evidence: `tampered_signature=PASS` for every signature profile.
 
 ## TC-007 — KEM key generation
@@ -133,35 +133,51 @@ run is incomplete when any listed profile is skipped.
   SIGABRT or another signal termination.
 - Evidence: `scripts/panic-gate.sh` PG-001 through PG-005 output.
 
-## Version 1.0.2 acceptance cases
+## Build and exchange cases introduced in 1.0.2
 
 Each procedure applies to all compatible profiles and records the selected
 OpenSSL header/runtime pair, commit and evidence log.
 
 | ID | Objective and procedure | Expected result and evidence |
 | --- | --- | --- |
-| TC-013 | Build with OpenSSL 3.5 and 3.6; verify version, exact algorithm names, and adapter/header incremental rebuilds. | Both runtimes report 1.0.2 and all 16 names; rebuild evidence is retained. |
-| TC-014 | Reconcile the four manifest records, licenses, archive hashes and local patch files. | Every imported source and patch is attributable; manifest/patch check output is evidence. |
+| TC-013 | Build with OpenSSL 3.5 and 3.6; verify version, exact algorithm names, and adapter/header incremental rebuilds. | Both runtimes report the current VERSION and all 16 names; rebuild evidence is retained. |
+| TC-014 | Supply KPQC_ARCHIVES and run scripts/verify-vendor.py with Python 3.10+. Extract the pinned archives and replay all patches. | All hashes, file sets, bytes and license copies agree. Missing ZIPs are BLOCKED. |
 | TC-015 | Regenerate the pinned KAT response files for all profiles with `scripts/kat.sh`. | Sixteen profiles match byte-for-byte with zero omissions or mismatches. |
 | TC-016 | Export, import and re-export raw public bytes for every profile. | Re-export is byte-identical; benchmark `public_exchange=PASS` is evidence. |
 | TC-017 | Request private/keypair transfer and attempt private operations with public-only keys. | Transfer, signing and decapsulation fail without private output. |
-| TC-018 | Submit missing, duplicate, wrong-type/length and wrong-profile key input. | Invalid input is rejected without changing a valid key. |
-| TC-019 | Exchange signature public keys between exec-created processes for every 3.5/3.6 direction. | Nine profiles verify valid data and reject altered data and unrelated keys. |
-| TC-020 | Exchange KEM public keys between exec-created processes for every version direction. | Seven profiles agree; malformed/altered ciphertext follows the recorded rejection rule. |
-| TC-021 | Inject entropy and allocation failures with bounded execution, then retry healthy operations. | No partial secret or hang; subsequent operations succeed. |
+| TC-018 | Use the provider callback and EVP to submit absent, duplicate, null, wrong-type, short, long and private inputs. Check reserved coefficient values and a mislabeled AIMer-128 key in the exchange. | Invalid input is rejected without changing a valid key. |
+| TC-019 | Exchange signature public keys between exec-created processes for every 3.5/3.6 direction. | Nine profiles verify the message. Modified message, modified signature and unrelated key must each return zero after setup. |
+| TC-020 | Exchange KEM public keys between exec-created processes for every version direction. | Truncation returns zero. A bit flip returns zero for NTRU+ and success with a different secret for SMAUG-T. Test before tag verification. |
+| TC-021 | Fail request one and, when present, request two of key generation. Fail signing or encapsulation entropy. Fail dispatcher key, import, validation and operation allocations. Retry on the same thread within 20 s per profile. | No partial secret or hang; subsequent operations succeed. |
 | TC-022 | Run 2, 4, 8, 16 and 32 independent workers across all profiles. | No corruption, hang or unexpected failure; worker output is evidence. |
 | TC-023 | Run C adapters, dispatcher and vendored code with ASan and UBSan. | No unresolved sanitizer finding; unavailable race coverage is recorded separately. |
 | TC-024 | Run 1,000 benchmark samples for every profile on each recorded runtime. | Per run: 16,000 sample rows, 48 summaries and 16 functional results. |
 
-## Version 1.0.3 secure communication cases
+## Communication cases introduced in 1.0.3
 
 | ID | Objective and procedure | Expected result and evidence |
 | --- | --- | --- |
-| TC-025 | Issue recipient KEM and sender signature key pairs, exchange only public keys between independent processes, derive a per-message key and send an authenticated AES-256-GCM ciphertext. | All seven KEM profiles decrypt the exact binary message; altered GCM tags fail; every transcript has a valid KpqC signature. |
+| TC-025 | Issue recipient KEM and sender signature key pairs, exchange only public keys between independent processes, derive a per-message key and send an authenticated AES-256-GCM ciphertext. | Each KEM works with both designated AIMer and HAETAE profiles. Compare exact plaintext, reject a modified signature and require a modified tag to fail at GCM finalization. |
 | TC-026 | Issue an RSA-3072 private key and derived public key with the OpenSSL default provider, encrypt with RSA-OAEP SHA-256 and decrypt with the private key. | Plaintext matches byte-for-byte and an unrelated private key is rejected. |
-| TC-027 | Create a one-day self-signed X.509 CA test certificate from the RSA key, verify it and compare its public key with the issued public key. | Certificate verification and public-key comparison pass. This is not a KpqC certificate. |
+| TC-027 | Create a one-day self-signed X.509 CA test certificate from the RSA key, verify it with `-check_ss_sig` and compare its public key with the issued public key. | Certificate verification and public-key comparison pass. This is not a KpqC certificate. |
+
+## Additional 1.0.4 cases
+
+Use matching OpenSSL development files, the pinned source and response sets,
+and separate build directories for each runtime. Record the version, module
+digest, per-case output and exit status. The matrix requires two runtime
+installations. Sanitizer runs use separate builds.
+
+| ID | Objective and procedure | Expected result and evidence |
+| --- | --- | --- |
+| TC-028 | Generate two independent pairs per profile. Run full validation on both and on a test-only combination of unrelated halves. Exercise EVP pairwise validation too. | Both valid pairs pass. Mixed halves and a public-only pairwise check fail for all 16 profiles. Retain key_validation output. |
+| TC-029 | Run adapter_kat against vendor/vectors.txt. Replay the reference DRBG, including HAETAE context generation. Compare both keys, signature or ciphertext and secret, then verify or decapsulate pinned inputs. | Exactly 100 indexed cases per profile and three operations per case. Record counts and failed operation only. |
+| TC-030 | Start 2, 4, 8, 16 and 32 pthreads at a barrier. Share one provider and one AIMer-128f public key, then distribute all profiles across workers with fresh EVP contexts. Join before freeing keys. | Ten workloads finish within 120 s. Record worker count, workload and completed operations. |
+| TC-031 | Run scripts/sanitize.sh with --tsan on the TC-030 workloads. | All ten workloads complete without a detector finding. Record the diagnostic and mark BLOCKED if the runtime cannot start. |
+| TC-032 | Run scripts/validate.sh with --peer-prefix. Match both child header versions, loaded runtimes and provider versions against the requested builds. | Four ordered pairs cover nine signatures and seven KEMs each. Reject wrong runtimes, duplicate or missing rows. Save both child versions per row. |
+| TC-033 | Exercise the two signers per KEM in the README table on each runtime pair. Separately run --exhaustive for the Cartesian product. | Exactly 56 routine signed-message rows. Report the optional 252 rows separately, including the routine subset. |
 
 ## Completion rule
 
-The final result is `PASS` only when TC-001 through TC-027 pass and every
+The final result is `PASS` only when TC-001 through TC-033 pass and every
 applicable profile is present. Build success alone is not functional proof.

@@ -7,6 +7,7 @@ work_dir=$(mktemp -d)
 trap 'rm -rf "$work_dir"' EXIT HUP INT TERM
 
 cd "$project_dir"
+python3 scripts/verify-vendor.py
 echo "============================================================"
 echo "TEST CATEGORY: UPSTREAM KNOWN-ANSWER TESTS"
 echo "TC-014 provenance inventory and TC-015 vector agreement"
@@ -94,7 +95,7 @@ do
     profile_dir=$work_dir/smaug-$profile
     mkdir -p "$profile_dir"
     (cd "$profile_dir" && "$smaug_build/bin/smaugt-mode$profile-kat" >/dev/null)
-    check_vector "SMAUG-T-$profile" \
+    check_vector "SMAUG-T-$(printf '%s' "$profile" | tr t T)" \
         "vendor/smaug-t/kat/PQCkemKAT_smaugt_mode$profile.rsp" \
         "$profile_dir/PQCkemKAT_smaugt_mode$profile.rsp"
 done

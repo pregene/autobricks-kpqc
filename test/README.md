@@ -4,11 +4,36 @@
 | --- | --- | --- |
 | TC-001 | Verify the pinned upstream source and KAT baseline. | `TC-001-upstream-kat.md` |
 | TC-002 | Verify native Rust adapters, entropy failure and malformed input handling. | `TC-002-native-adapters.md` |
-| TC-003 | Load the provider with OpenSSL 3.5 and exercise all enabled profiles through EVP. | `TC-003-provider-evp.md` |
-| TC-012 | Reject uncontrolled panic, abort and signal exits at runtime boundaries. | `TC-012-panic-gate.md` |
-| TC-013–TC-024 | Version 1.0.2 build, KAT, public exchange, process, failure, concurrency, sanitizer and benchmark acceptance cases. | `../TESTCASE.md` |
-| TC-025–TC-027 | Version 1.0.3 signed KEM/AES-GCM messaging, RSA-OAEP and X.509 integration. | `../TESTCASE.md` |
+| TC-003 | Build, provider loading and discovery. | [Provider](TC-003-provider-evp.md) |
+| TC-004 | Signature key generation. | [Acceptance cases](../TESTCASE.md) |
+| TC-005 | Signature generation and verification. | [Acceptance cases](../TESTCASE.md) |
+| TC-006 | Signature tamper rejection. | [Acceptance cases](../TESTCASE.md) |
+| TC-007 | KEM key generation. | [Acceptance cases](../TESTCASE.md) |
+| TC-008 | KEM encapsulation and decapsulation. | [Acceptance cases](../TESTCASE.md) |
+| TC-009 | KEM malformed input behavior. | [Acceptance cases](../TESTCASE.md) |
+| TC-010 | Provider and CLI failure paths. | [Acceptance cases](../TESTCASE.md) |
+| TC-011 | Performance report and bottleneck analysis. | [Acceptance cases](../TESTCASE.md) |
+| TC-012 | Panic gate. | [Panic gate](TC-012-panic-gate.md) |
+| TC-013 | Build with OpenSSL 3.5 and 3.6; verify version, exact algorithm names, and adapter/header incremental rebuilds. | [Acceptance cases](../TESTCASE.md) |
+| TC-014 | Supply KPQC_ARCHIVES and run scripts/verify-vendor.py with Python 3.10+. | [Acceptance cases](../TESTCASE.md) |
+| TC-015 | Regenerate the pinned KAT response files for all profiles with `scripts/kat.sh`. | [Acceptance cases](../TESTCASE.md) |
+| TC-016 | Export, import and re-export raw public bytes for every profile. | [Acceptance cases](../TESTCASE.md) |
+| TC-017 | Request private/keypair transfer and attempt private operations with public-only keys. | [Acceptance cases](../TESTCASE.md) |
+| TC-018 | Use the provider callback and EVP to submit absent, duplicate, null, wrong-type, short, long and private inputs. | [Acceptance cases](../TESTCASE.md) |
+| TC-019 | Exchange signature public keys between exec-created processes for every 3.5/3.6 direction. | [Acceptance cases](../TESTCASE.md) |
+| TC-020 | Exchange KEM public keys between exec-created processes for every version direction. | [Acceptance cases](../TESTCASE.md) |
+| TC-021 | Fail request one and, when present, request two of key generation. | [Acceptance cases](../TESTCASE.md) |
+| TC-022 | Run 2, 4, 8, 16 and 32 independent workers across all profiles. | [Acceptance cases](../TESTCASE.md) |
+| TC-023 | Run C adapters, dispatcher and vendored code with ASan and UBSan. | [Acceptance cases](../TESTCASE.md) |
+| TC-024 | Run 1,000 benchmark samples for every profile on each recorded runtime. | [Acceptance cases](../TESTCASE.md) |
+| TC-025 | Issue recipient KEM and sender signature key pairs, exchange only public keys between independent processes, derive a per-message key and send an authenticated AES-256-GCM ciphertext. | [Acceptance cases](../TESTCASE.md) |
+| TC-026 | Issue an RSA-3072 private key and derived public key with the OpenSSL default provider, encrypt with RSA-OAEP SHA-256 and decrypt with the private key. | [Acceptance cases](../TESTCASE.md) |
+| TC-027 | Create a one-day self-signed X.509 CA test certificate from the RSA key, verify it with `-check_ss_sig` and compare its public key with the issued public key. | [Acceptance cases](../TESTCASE.md) |
+| TC-028 | Generate two independent pairs per profile. | [Acceptance cases](../TESTCASE.md) |
+| TC-029 | Run adapter_kat against vendor/vectors.txt. | [Acceptance cases](../TESTCASE.md) |
+| TC-030 | Start 2, 4, 8, 16 and 32 pthreads at a barrier. | [Acceptance cases](../TESTCASE.md) |
+| TC-031 | Run scripts/sanitize.sh with --tsan on the TC-030 workloads. | [Acceptance cases](../TESTCASE.md) |
+| TC-032 | Run scripts/validate.sh with --peer-prefix. | [Acceptance cases](../TESTCASE.md) |
+| TC-033 | Exercise the two signers per KEM in the README table on each runtime pair. | [Acceptance cases](../TESTCASE.md) |
 
-The repository-root `TESTCASE.md` is the current complete acceptance matrix.
-These original case files retain the detailed baseline procedures from initial
-implementation.
+[TESTCASE.md](../TESTCASE.md) defines the current acceptance criteria for all 33 cases.

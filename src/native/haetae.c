@@ -26,15 +26,16 @@ int kpqc_haetae_keypair(uint8_t *public_key, uint8_t *private_key,
     return result;
 }
 
-int kpqc_haetae_sign(uint8_t *signature, size_t *signature_length,
+int kpqc_haetae_sign_context(uint8_t *signature, size_t *signature_length,
                      const uint8_t *message, size_t message_length,
                      const uint8_t *private_key,
+                     const uint8_t *ctx, size_t ctxlen,
                      kpqc_entropy_callback callback, void *context)
 {
     int result;
     haetae_entropy_begin(callback, context);
     result = crypto_sign_signature(signature, signature_length, message,
-                                   message_length, NULL, 0, private_key);
+                                   message_length, ctx, ctxlen, private_key);
     if (haetae_entropy_end() != 0) {
         memset(signature, 0, CRYPTO_BYTES);
         *signature_length = 0;
@@ -43,10 +44,29 @@ int kpqc_haetae_sign(uint8_t *signature, size_t *signature_length,
     return result;
 }
 
-int kpqc_haetae_verify(const uint8_t *signature, size_t signature_length,
+int kpqc_haetae_sign(uint8_t *signature, size_t *signature_length,
+                    const uint8_t *message, size_t message_length,
+                    const uint8_t *private_key,
+                    kpqc_entropy_callback callback, void *context)
+{
+    return kpqc_haetae_sign_context(signature, signature_length, message,
+                                    message_length, private_key, NULL, 0,
+                                    callback, context);
+}
+
+int kpqc_haetae_verify_context(const uint8_t *signature, size_t signature_length,
                        const uint8_t *message, size_t message_length,
-                       const uint8_t *public_key)
+                       const uint8_t *public_key,
+                      const uint8_t *ctx, size_t ctxlen)
 {
     return crypto_sign_verify(signature, signature_length, message,
-                              message_length, NULL, 0, public_key);
+                              message_length, ctx, ctxlen, public_key);
+}
+
+int kpqc_haetae_verify(const uint8_t *signature, size_t signature_length,
+                      const uint8_t *message, size_t message_length,
+                      const uint8_t *public_key)
+{
+    return kpqc_haetae_verify_context(signature, signature_length, message,
+                                      message_length, public_key, NULL, 0);
 }
