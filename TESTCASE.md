@@ -1,7 +1,7 @@
 # Autobricks KpqC Test Cases
 
 This document defines the complete functional and performance test scope for
-Autobricks KpqC 1.0.9. Test evidence and measured results are recorded in
+Autobricks KpqC 1.0.10. Test evidence and measured results are recorded in
 `REPORT.md`.
 
 ## Profile matrix
@@ -261,8 +261,8 @@ acceptance criterion for a distributed module. TC-001 through TC-046 retain thei
 
 ## Completion rule
 
-A 1.0.9 regression pass requires TC-001 through TC-045 and TC-047 through
-TC-051 and TC-053 for every applicable profile. Distribution requires
+A 1.0.10 regression pass requires TC-001 through TC-045 and TC-047 through
+TC-051 and TC-053 through TC-056 for every applicable profile. Distribution requires
 TC-046 and TC-052 for each archive plus verification with the approved
 release identity.
 The focused `--mtls-only` result covers TC-041 through TC-045 only;
@@ -284,3 +284,76 @@ credentials disposable. Never retain private material in test logs.
 | TC-051 | Run scripts/sanitize.sh and scripts/x509.py. Replay seed 109 for signature or ciphertext mutations and SPKI and encrypted PKCS#8 truncations. Truncate DER certificates at three positions. | Each profile rejects invalid encodings and signatures. Modified ciphertext must fail or yield a different secret. Retain counts and sanitizer status. |
 | TC-052 | Run scripts/test-release-signature.sh with the selected OpenSSL executable and verified TC-046 archive. | Accept the ephemeral signer's signature. Reject a changed archive, unrelated signer or missing signature. This test does not authorize release signing. |
 | TC-053 | Run scripts/version-interop.py OPENSSL BASELINE_MODULES CANDIDATE_MODULES with matching LD_LIBRARY_PATH. Use separate processes in both directions. | 32 rows, equal SPKI, restored encrypted keys and successful operations except for the mandatory HAETAE rejections in TC-048. |
+
+## TC-054 — Private key erasure
+
+**Objective.** Check the entire owned private key buffer at the last point
+where reading it is valid. Never dereference a pointer after deallocation.
+
+**Preconditions.** Use the native validator and Rust unit tests with matching
+OpenSSL headers and libraries. Use disposable keys. The C fixture intercepts
+the dispatcher's free calls, and the Rust unit-test allocator observes the
+selected vector immediately before returning it to the system allocator.
+
+**Procedure.** Run scripts/validate.sh for each supported runtime and repeat
+the C checks with scripts/sanitize.sh. Also run the Rust test in release mode
+with the same build environment.
+
+```sh
+cargo test --release --locked --no-default-features \
+    native::key_release::private_keys_are_erased_before_deallocation \
+    -- --exact --nocapture
+```
+
+1. For each of the 16 provider profiles, observe a generated key and a key
+   restored from encrypted PKCS#8. Repeat restoration with a validation
+   allocation failure after the key was copied. Force a key generator to
+   return failure after filling the destination with a nonzero test pattern.
+2. Require a nonzero buffer before cleanup and inspect every byte at release.
+   Require exactly four observed releases per profile.
+3. Drop all four Rust key pair variants after checking that their private
+   vectors contain nonzero data. Confirm that the probe also detects an
+   ordinary nonzero test vector released without clearing.
+
+**Expected result and evidence.** Require zero residue on all key releases,
+16 C and four Rust TC-054 pass rows per runtime, and no sanitizer finding.
+Retain the build mode, runtime and pass counts. Never log key bytes or
+addresses. This case covers the selected key allocations. OpenSSL internal
+copies, stack temporaries, swap and crash dumps are outside its scope.
+
+## TC-055 — Memory use
+
+**Objective and prerequisites.** Observe a single process with the production
+provider on Linux with glibc 2.33 or later and readable smaps_rollup.
+
+**Procedure.** Run scripts/validate.sh on each supported runtime. Each round
+generates and frees keys for all 16 profiles, exports and imports public keys,
+verifies signatures and checks KEM agreement. After ten warmup rounds, sample
+at round zero and every ten completed rounds through round 100. Each sample
+follows object cleanup while the provider remains loaded. No timer is used.
+
+**Acceptance and evidence.** Require all operations and 11 samples per run.
+Track RSS and PSS in KiB and mallinfo2 arena, allocated and mapped bytes.
+Fail on five consecutive increases in allocated plus mapped bytes. This
+trend check flags growth for investigation. Shared-page accounting and
+allocator caches can change independently of application allocations.
+Retain baseline, range and final values. Use sanitizer results for leak
+diagnosis. This bounded test does not establish long-duration stability.
+
+## TC-056 — Rust AddressSanitizer
+
+**Objective and prerequisites.** Check instrumentation of Rust key handling
+and the entropy callback with a rustup nightly supporting Linux x86-64 ASan.
+The runtime must permit leak detection.
+
+**Procedure.** Run scripts/sanitize.sh --rust --openssl-prefix PREFIX with
+each OpenSSL installation. Use --openssl-libdir when necessary. Inspect
+the LLVM IR for the selected unit-test executable and run that executable
+with leak detection enabled.
+
+**Acceptance and evidence.** Require ASan report calls within Rust signature
+and KEM key pair code and the entropy trampoline. Require all four native
+Rust tests to run, exit successfully and produce no sanitizer finding.
+Retain compiler identity, IR evidence and test status. This check covers
+the project crate. The precompiled standard library and external OpenSSL
+are outside its instrumentation scope.

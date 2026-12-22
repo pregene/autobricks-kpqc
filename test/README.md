@@ -55,5 +55,8 @@
 | TC-051 | Malformed input regression tests. | [1.0.9 cases](../TESTCASE.md#version-109-acceptance) |
 | TC-052 | Detached inventory signatures. | [1.0.9 cases](../TESTCASE.md#version-109-acceptance) |
 | TC-053 | Bidirectional credential and operation compatibility. | [1.0.9 cases](../TESTCASE.md#version-109-acceptance) |
+| TC-054 | Verify private key erasure immediately before deallocation. | [Key erasure](../TESTCASE.md#tc-054--private-key-erasure) |
+| TC-055 | Track RSS, PSS and glibc heap use after EVP rounds. | [Memory use](../TESTCASE.md#tc-055--memory-use) |
+| TC-056 | Verify compiler instrumentation and run Rust ASan tests. | [Rust ASan](../TESTCASE.md#tc-056--rust-addresssanitizer) |
 
-[TESTCASE.md](../TESTCASE.md) defines the current acceptance criteria for all 53 cases.
+[TESTCASE.md](../TESTCASE.md) defines the current acceptance criteria for all 56 cases.

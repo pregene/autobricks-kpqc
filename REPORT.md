@@ -1,5 +1,81 @@
 # Autobricks KpqC Test Report
 
+## Version 1.0.10
+
+Ubuntu 22.04 amd64, 2026-12-23. Both runtimes passed 1,600 adapter
+known-answer cases each. TC-054 observed zeroed private key buffers in
+64 C paths per runtime and in the Rust key release test. The observation
+point was immediately before deallocation.
+
+TC-055 ran both processes concurrently for ten warm-up rounds followed by
+100 measured rounds across 16 profiles. Each process recorded 11 samples.
+
+| OpenSSL | RSS start → end (KiB) | PSS start → end (KiB) | glibc heap used (bytes) |
+| --- | ---: | ---: | ---: |
+| 3.5.10 | 14,092 → 14,284 | 12,287 → 12,291 | 435,920 |
+| 3.6.5 | 14,124 → 14,316 | 12,319 → 12,613 | 431,008 |
+
+Heap usage stayed constant. RSS stabilized after the first interval.
+PSS varies as shared pages are apportioned between processes. Samples
+exclude transient peaks and do not establish long-term memory behavior.
+
+TC-056 confirmed Rust AddressSanitizer instrumentation in the LLVM IR
+for signature keys, KEM keys and the entropy callback. All four tests
+passed per runtime with leak detection enabled. The precompiled standard
+library and external OpenSSL libraries were outside the instrumentation scope.
+
+The unsigned integration archive passed TC-046 staged installation,
+runtime checks and removal. TC-052 used a disposable test key.
+Archive SHA-256 was
+`95126bbae0b0b3faaae27c321664b108158e65c7de7023d74eb86773770ae603`.
+
+## TC-055 and TC-056 follow-up on 2026-12-23
+
+### TC-055 process memory
+
+Each Linux process loaded one production provider, warmed up for ten
+rounds and completed 100 measured rounds across 16 profiles. The table
+shows the sequential runs. RSS and PSS are in KiB, with baseline, observed
+range and final value. The three glibc columns are bytes and stayed
+constant across all 11 samples per process.
+
+| OpenSSL | RSS | PSS | Heap used | Arena | Mapped |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 3.5.10 | 14,088 / 14,088–14,280 / 14,280 | 12,575 / 12,575–12,577 / 12,577 | 435,888 | 7,749,632 | 0 |
+| 3.6.5 | 14,148 / 14,148–14,340 / 14,340 | 12,635 / 12,635–12,637 / 12,637 | 430,944 | 7,741,440 | 0 |
+
+Both RSS readings rose by 192 KiB in the first interval and then held
+steady. PSS ended 2 KiB above baseline in each sequential run. In a
+separate concurrent run PSS rose by 591 and 623 KiB respectively, with
+unchanged heap usage. PSS accounts for shared pages proportionally.
+The samples represent the whole test process after cleanup and exclude
+transient operation peaks. They do not establish 24-hour stability.
+
+### TC-056 Rust instrumentation
+
+Both runtimes passed four library tests with rustc 1.103.0-nightly
+(bd0fb336e) on x86_64-unknown-linux-gnu. The test executable's LLVM IR
+contained AddressSanitizer report calls in Rust signature key pair, KEM
+key pair and entropy callback code. Leak detection completed outside
+the ptrace-restricted sandbox. No sanitizer finding was reported.
+This separate build leaves the production toolchain unchanged.
+
+## TC-054 follow-up on 2026-12-23
+
+The [private key erasure test](TESTCASE.md#tc-054--private-key-erasure)
+ran after the 1.0.9 release. For each of OpenSSL 3.5.10 and 3.6.5, the
+optimized C dispatcher fixture observed 64 cleared private key buffers
+across 16 profiles and four paths. ASan with leak detection and UBSan
+repeated those checks successfully outside the ptrace-restricted sandbox.
+Both debug and release Rust tests observed four cleared key vectors per run.
+A one-byte test marker triggered the C rejection check in a temporary build.
+The Rust negative control detected uncleared synthetic data.
+
+The adapter tests cleared their private key buffers and passed 1,600
+known-answer cases per runtime. Both rebuilt production modules matched
+the released 1.0.9 module byte for byte. These observations apply to the
+selected allocations immediately before deallocation.
+
 ## Version 1.0.9 candidate
 
 Tested on 2026-12-23 on Ubuntu 22.04.5 amd64 with GCC 11.4.0, Rust 1.89.0

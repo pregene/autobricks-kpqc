@@ -28,7 +28,13 @@ if [ "${3:-}" = "--tsan" ]; then
     echo "[TC-031][PASS] thread sanitizer"
     exit 0
 fi
-echo "TEST CATEGORY: TC-018 TC-021 TC-028 KEY VALIDATION AND RECOVERY"
+# Sanitizer allocators change footprint and glibc accounting.
+if [ -z "${SAN_FLAGS:-}" ]; then
+    echo "TEST CATEGORY: TC-055 STEADY-STATE MEMORY USE"
+    compile_test memory_usage
+    timeout 340 "$out/memory_usage" "$out/providers"
+fi
+echo "TEST CATEGORY: TC-018 TC-021 TC-028 TC-054 KEY VALIDATION, RECOVERY AND ERASURE"
 compile_test key_validation "$archive"
 timeout 340 "$out/key_validation" "$out/providers"
 echo "TEST CATEGORY: TC-034 TC-035 TC-036 KEY STORAGE AND RESTORATION"

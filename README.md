@@ -19,12 +19,24 @@ The repository contains a Rust `cdylib` provider, pinned portable C reference
 implementations, an OpenSSL EVP benchmark and validation cases. The provider
 exposes every upstream parameter set: AIMer 128f/128s/192f/192s/256f/256s,
 HAETAE 2/3/5, NTRU+ 768/864/1152 and SMAUG-T 1/3/5/T.
-The **1.0.9 candidate** retains the production and experimental TLS split
+The **1.0.10 release** retains the production and experimental TLS split
 introduced in 1.0.8. Production supports encrypted key storage and X.509.
 The nine private-use TLS schemes require the isolated test build.
 
-**HAETAE migration:** Reissue certificates signed with HAETAE before switching
-providers. Version 1.0.9 retains the key identifiers but changes the signature
+Version 1.0.10 adds three memory checks on OpenSSL 3.5.10 and 3.6.5.
+
+| Test | Verified behavior |
+| --- | --- |
+| TC-054 · Private key erasure | Selected C and Rust private key buffers contained only zeros immediately before deallocation. The C test covers four paths across all 16 profiles. |
+| TC-055 · Process memory | RSS and PSS were sampled alongside glibc heap usage over 100 rounds. Heap usage stayed constant and RSS stabilized after the first interval. |
+| TC-056 · Rust AddressSanitizer | LLVM IR confirmed instrumentation in Rust key and entropy handling. Four library tests per runtime passed with leak detection enabled. |
+
+The checks cover selected allocations and bounded workloads. The archive
+contains the production provider without sanitizer instrumentation and is
+provided unsigned for integration testing.
+
+**HAETAE migration:** When upgrading from 1.0.8, reissue certificates signed
+with HAETAE before switching providers. Version 1.0.9 retains the key identifiers but changes the signature
 identifiers. See [key formats](#key-formats-and-object-identifiers) for the
 verified compatibility boundary.
 
@@ -33,9 +45,9 @@ ML-DSA-65 and ML-DSA-87 with the OpenSSL default provider and require
 `X25519MLKEM768` in every TLS 1.3 session. The [test report](REPORT.md)
 records the four client/server combinations of OpenSSL 3.5.10 and 3.6.5.
 
-The Ubuntu 22.04 amd64 candidate is `autobricks-kpqc-1.0.9-ubuntu-22.04-amd64.tar.gz`.
+The Ubuntu 22.04 amd64 test archive is `autobricks-kpqc-1.0.10-ubuntu-22.04-amd64.tar.gz`.
 See the [installation and usage guide](package/README.md) and
-[package verification results](REPORT.md#version-109-candidate).
+[package verification results](REPORT.md#version-1010).
 The host supplies OpenSSL separately.
 
 The initial implementation target is Linux x86-64 with OpenSSL 3.5 or later
@@ -68,7 +80,7 @@ SHA-256, specification revision, license, vector provenance and local patches
 in the [vendor manifest](vendor/manifest.json). The [vector inventory](vendor/vectors.txt)
 records the matching responses and their digests.
 
-The adopted upstream reference distributions for 1.0.9 are listed below.
+The adopted upstream reference distributions for 1.0.10 are listed below.
 
 - [AIMer](https://github.com/samsungsds-opensource/AIMer) retains V3.0 rowpar.
 - [HAETAE](https://www.kpqc.cryptolab.co.kr/haetae) moves from 1.1.2 to 1.2.1
@@ -400,7 +412,7 @@ Other implementations may use different values. AIMer uses its key OID for signa
 HAETAE uses separate signature OIDs starting in 1.0.9. AlgorithmIdentifier
 parameters are absent.
 
-| Profile | Signature OID in 1.0.9 |
+| Profile | Signature OID since 1.0.9 |
 | --- | --- |
 | HAETAE-2 | `2.25.191440947212988059027686655460510626644` |
 | HAETAE-3 | `2.25.44882635411403860671563085635722534582` |
@@ -476,7 +488,7 @@ AIMer-128s have equal public key sizes.
 ### Installed module configuration
 
 For a versioned installation, the loader link `/usr/lib/autobricks-kpqc.so` resolves to
-`/usr/lib/autobricks/libautobricks_kpqc_1.0.9.so`. A component that loads it through an
+`/usr/lib/autobricks/libautobricks_kpqc_1.0.10.so`. A component that loads it through an
 OpenSSL configuration file keeps that configuration under
 `/etc/autobricks/kpqc/`. For example:
 
@@ -583,9 +595,22 @@ scripts/check-provider-rebuild.sh "$PREFIX35" "$LIB35"
 scripts/check-provider-rebuild.sh "$PREFIX36" "$LIB36"
 scripts/sanitize.sh --openssl-prefix "$PREFIX35" --openssl-libdir "$LIB35"
 scripts/sanitize.sh --openssl-prefix "$PREFIX35" --openssl-libdir "$LIB35" --tsan
+scripts/sanitize.sh --openssl-prefix "$PREFIX35" --openssl-libdir "$LIB35" --rust
 scripts/sanitize.sh --openssl-prefix "$PREFIX36" --openssl-libdir "$LIB36"
 scripts/sanitize.sh --openssl-prefix "$PREFIX36" --openssl-libdir "$LIB36" --tsan
+scripts/sanitize.sh --openssl-prefix "$PREFIX36" --openssl-libdir "$LIB36" --rust
 ```
+
+TC-055 runs during normal Linux validation with glibc 2.33 or newer and
+readable `/proc/self/smaps_rollup`. It samples the process after warmup and
+at completed operation batches. Sanitizer builds skip footprint sampling
+because instrumented allocators change memory use.
+
+TC-056 uses `--rust` to run the library tests with compiler-instrumented Rust
+AddressSanitizer and leak detection. Install Rust nightly through rustup for
+this check. Set `KPQC_RUST_TOOLCHAIN` to select an installed dated nightly.
+The stable production toolchain stays unchanged. Run the Rust and C sanitizer
+checks separately. See [memory test criteria](TESTCASE.md#tc-055--memory-use).
 
 Builds use `bin/<OpenSSL-version>/release/` with separate modules, child
 executables and Cargo targets. Each child checks its headers, loaded

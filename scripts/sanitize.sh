@@ -12,7 +12,8 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --openssl-prefix) openssl_prefix=$2; shift 2 ;;
         --openssl-libdir) openssl_libdir=$2; shift 2 ;;
-        --tsan) mode=thread; option=--tsan; shift ;;
+        --tsan) [ -z "$option" ] || exit 2; mode=thread; option=--tsan; shift ;;
+        --rust) [ -z "$option" ] || exit 2; mode=rust-asan; option=--rust; shift ;;
         *) exit 2 ;;
     esac
 done
@@ -33,6 +34,9 @@ export LD_LIBRARY_PATH="$openssl_libdir"
 runtime=$("$openssl_prefix/bin/openssl" version | cut -d' ' -f2)
 out="$project_dir/bin/$runtime/$mode"
 export CARGO_TARGET_DIR="$out/cargo"
+if [ "$option" = "--rust" ]; then
+    exec python3 scripts/rust-asan.py
+fi
 export CFLAGS="-fsanitize=$mode -fno-omit-frame-pointer"
 export RUSTFLAGS="-C link-arg=-fsanitize=$mode"
 export SAN_FLAGS="$CFLAGS -no-pie"

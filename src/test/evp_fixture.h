@@ -104,3 +104,29 @@ static int verify_transcript(OSSL_LIB_CTX *ctx, EVP_PKEY *k,
     EVP_MD_CTX_free(m);
     return ok;
 }
+
+static inline int kem_agreement(OSSL_LIB_CTX *ctx, EVP_PKEY *pub, EVP_PKEY *key)
+{
+    EVP_PKEY_CTX *enc = EVP_PKEY_CTX_new_from_pkey(ctx, pub, PROP);
+    EVP_PKEY_CTX *dec = EVP_PKEY_CTX_new_from_pkey(ctx, key, PROP);
+    size_t a = 0, b = 0, d = 0;
+    unsigned char *ct = NULL, *ss = NULL, *got = NULL;
+    int ok = enc && dec && EVP_PKEY_encapsulate_init(enc, NULL) == 1 &&
+             EVP_PKEY_decapsulate_init(dec, NULL) == 1 &&
+             EVP_PKEY_encapsulate(enc, NULL, &a, NULL, &b) == 1;
+    if (ok) {
+        ct = OPENSSL_malloc(a);
+        ss = OPENSSL_malloc(b);
+        got = OPENSSL_malloc(b);
+        d = b;
+        ok = ct && ss && got && EVP_PKEY_encapsulate(enc, ct, &a, ss, &b) == 1 &&
+             EVP_PKEY_decapsulate(dec, got, &d, ct, a) == 1 && d == b &&
+             !CRYPTO_memcmp(ss, got, b);
+    }
+    OPENSSL_free(ct);
+    OPENSSL_clear_free(ss, b);
+    OPENSSL_clear_free(got, b);
+    EVP_PKEY_CTX_free(enc);
+    EVP_PKEY_CTX_free(dec);
+    return ok;
+}

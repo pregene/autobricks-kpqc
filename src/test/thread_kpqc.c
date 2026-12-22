@@ -17,32 +17,6 @@ struct job {
     int index, stride, mixed, completed;
 };
 
-static int agree(const struct item *item)
-{
-    EVP_PKEY_CTX *enc = EVP_PKEY_CTX_new_from_pkey(provider.ctx, item->pub, PROP);
-    EVP_PKEY_CTX *dec = EVP_PKEY_CTX_new_from_pkey(provider.ctx, item->key, PROP);
-    size_t a = 0, b = 0, d = 0;
-    unsigned char *ct = NULL, *ss = NULL, *got = NULL;
-    int ok = enc && dec && EVP_PKEY_encapsulate_init(enc, NULL) == 1 &&
-             EVP_PKEY_decapsulate_init(dec, NULL) == 1 &&
-             EVP_PKEY_encapsulate(enc, NULL, &a, NULL, &b) == 1;
-    if (ok) {
-        ct = OPENSSL_malloc(a);
-        ss = OPENSSL_malloc(b);
-        got = OPENSSL_malloc(b);
-        d = b;
-        ok = ct && ss && got && EVP_PKEY_encapsulate(enc, ct, &a, ss, &b) == 1 &&
-             EVP_PKEY_decapsulate(dec, got, &d, ct, a) == 1 && d == b &&
-             !CRYPTO_memcmp(ss, got, b);
-    }
-    OPENSSL_free(ct);
-    OPENSSL_clear_free(ss, b);
-    OPENSSL_clear_free(got, b);
-    EVP_PKEY_CTX_free(enc);
-    EVP_PKEY_CTX_free(dec);
-    return ok;
-}
-
 static void *worker(void *arg)
 {
     struct job *job = arg;
@@ -55,7 +29,7 @@ static void *worker(void *arg)
         const struct item *key = &keys[index];
         int ok = key->sig
                      ? verify_transcript(provider.ctx, key->pub, msg, key->sig, key->len) == 1
-                     : agree(key);
+                     : kem_agreement(provider.ctx, key->pub, key->key);
         if (!ok)
             return NULL;
         job->completed++;

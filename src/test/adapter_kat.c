@@ -129,8 +129,10 @@ static void run_case(FILE *file, const struct profile *p)
     free(seed);
     free(msg);
     free(pk);
+    cleanse(sk, b);
     free(sk);
     free(pub);
+    cleanse(priv, b);
     free(priv);
     free(out);
 }

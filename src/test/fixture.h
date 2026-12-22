@@ -15,6 +15,8 @@ static void *fixture_alloc(size_t n, size_t size)
         return NULL;
     return calloc(n, size);
 }
+static void fixture_free(void *ptr);
+#define free(ptr) fixture_free(ptr)
 #define malloc(n) fixture_alloc(1, n)
 #define calloc(n, size) fixture_alloc(n, size)
 #endif
@@ -23,6 +25,7 @@ static void *fixture_alloc(size_t n, size_t size)
 #undef KPQC_TEST_MTLS
 #undef malloc
 #undef calloc
+#undef free
 static const struct profile *const profiles[] = {
     &profile_aimer_128f, &profile_aimer_128s,   &profile_aimer_192f,   &profile_aimer_192s,
     &profile_aimer_256f, &profile_aimer_256s,   &profile_haetae_2,     &profile_haetae_3,

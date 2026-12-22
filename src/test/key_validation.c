@@ -1,5 +1,6 @@
 #define TEST_ALLOCATIONS
 #include "fixture.h"
+#include "key_release.h"
 
 static size_t provide(const OSSL_CORE_HANDLE *h, unsigned char **out, int bits, size_t n,
                       size_t max)
@@ -262,7 +263,7 @@ int main(int argc, char **argv)
         void *op = new_operation(&provider, NULL);
         REQUIRE(op && operation_init(op, a, NULL));
         free_operation(op);
-        free_key(a);
+        check_key_release(a);
         free_key(b);
         printf("[TC-021][PASS] profile=%s entropy_faults=%d allocations=%d recovery=yes\n",
                p->name, faults, p->kind == SIGNATURE ? 6 : 8);

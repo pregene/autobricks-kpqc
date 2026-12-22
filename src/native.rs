@@ -466,10 +466,14 @@ impl Drop for KemKeyPair {
 }
 
 #[cfg(test)]
+#[path = "test/key_release.rs"]
+mod key_release;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
-    fn entropy() -> impl FnMut(&mut [u8]) -> Result<(), EntropyError> {
+    pub(super) fn entropy() -> impl FnMut(&mut [u8]) -> Result<(), EntropyError> {
         let mut state = 0x6a09_e667_f3bc_c909_u64;
         move |output| {
             for byte in output {

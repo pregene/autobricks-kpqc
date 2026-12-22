@@ -175,7 +175,10 @@ run_unit_test \
 run_unit_test \
     native::tests::entropy_failure_is_propagated \
     "entropy failure propagation without partial success"
-echo "[UNIT][CATEGORY RESULT] PASS tests=3 failed=0"
+run_unit_test \
+    native::key_release::private_keys_are_erased_before_deallocation \
+    "TC-054 private key erasure at the Rust allocator boundary"
+echo "[UNIT][CATEGORY RESULT] PASS tests=4 failed=0"
 
 build_release
 build_test_provider
