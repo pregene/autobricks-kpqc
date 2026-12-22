@@ -288,12 +288,7 @@ void testMultAddSub() {
 
         polyvec res;
         memset(&res, 0, sizeof res);
-#if defined(AVX_KECCAK) || defined(AVX_90S)
-        nttpolyvec shat;
-        matrix_vec_mult_add(&res, &shat, A, &sk);
-#else
         matrix_vec_mult_add(&res, A, &sk);
-#endif
         for (size_t l = 0; l < SMAUGT_K; ++l) {
             for (size_t k = 0; k < SMAUGT_N; ++k)
                 vec1.vec[l].coeffs[k] += res.vec[l].coeffs[k];

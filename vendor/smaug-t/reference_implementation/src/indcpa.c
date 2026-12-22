@@ -5,6 +5,7 @@
 #include "fips202.h"
 #include "pack.h"
 #include "randombytes.h"
+#include "secure_clear.h"
 #include "verify.h"
 
 #include <string.h>
@@ -32,7 +33,9 @@ void expand_r(polyvec *r, const uint8_t *seed) {
 
         shake256(buf, SMAUGT_CBDSEED_BYTES, extseed, SMAUGT_DELTA_BYTES + 1);
         sp_cbd(&r->vec[i], buf);
+        smaugt_secure_clear(extseed, sizeof(extseed));
     }
+    smaugt_secure_clear(buf, sizeof(buf));
 }
 
 /*************************************************
@@ -49,7 +52,7 @@ void expand_r(polyvec *r, const uint8_t *seed) {
  *              private key
  *              - uint8_t seed[SMAUGT_CRYPTO_BYTES]: pointer to input seed
  *
- * Specification: Implements @[KS X 123456, Algorithm 25, SMAUGT-T.PKE.KeyGen]
+ * Specification: Implements @[KS X 123456, Algorithm 32, PKE.KeyGen]
  **************************************************/
 void indcpa_keypair(uint8_t pk[SMAUGT_PUBLICKEY_BYTES],
                     uint8_t sk[SMAUGT_PKE_SECRETKEY_BYTES],
@@ -75,6 +78,8 @@ void indcpa_keypair(uint8_t pk[SMAUGT_PUBLICKEY_BYTES],
     memset(sk, 0, SMAUGT_PKE_SECRETKEY_BYTES);
     pack_enck(pk, &pk_tmp);
     pack_deck(sk, &sk_tmp);
+    smaugt_secure_clear(&sk_tmp, sizeof(sk_tmp));
+    smaugt_secure_clear(extseed, sizeof(extseed));
 }
 
 /*************************************************
@@ -92,14 +97,18 @@ void indcpa_keypair(uint8_t pk[SMAUGT_PUBLICKEY_BYTES],
  *              public key
  *              - const uint8_t mu[SMAUGT_MSG_BYTES]: pointer to input plaintext
  *              message
- *              - const uint8_t seed[SMAUGT_DELTA_BYTES]: pointer to input seed
+ *              - const uint8_t seed[SMAUGT_DELTA_BYTES]: pointer to input seed;
+ *              if NULL, the seed is taken from randombytes
  *
- * Specification: Implements @[KS X 123456, Algorithm 26, SMAUGT-T.PKE.Enc]
+ * Return: 0 on success, -1 if seed is NULL and randombytes fails (ctxt is
+ *         not written)
+ *
+ * Specification: Implements @[KS X 123456, Algorithm 33, PKE.Enc]
  **************************************************/
-void indcpa_enc(uint8_t ctxt[SMAUGT_CIPHERTEXT_BYTES],
-                const uint8_t pk[SMAUGT_PUBLICKEY_BYTES],
-                const uint8_t mu[SMAUGT_MSG_BYTES],
-                const uint8_t seed[SMAUGT_DELTA_BYTES]) {
+int indcpa_enc(uint8_t ctxt[SMAUGT_CIPHERTEXT_BYTES],
+               const uint8_t pk[SMAUGT_PUBLICKEY_BYTES],
+               const uint8_t mu[SMAUGT_MSG_BYTES],
+               const uint8_t seed[SMAUGT_DELTA_BYTES]) {
 
     uint8_t seed_r[SMAUGT_DELTA_BYTES] = {0};
     public_key pk_tmp;
@@ -109,10 +118,14 @@ void indcpa_enc(uint8_t ctxt[SMAUGT_CIPHERTEXT_BYTES],
     polyvec r;
     memset(&r, 0, sizeof(polyvec));
 
-    if (seed == NULL)
-        randombytes(seed_r, SMAUGT_DELTA_BYTES);
-    else
+    if (seed == NULL) {
+        if (randombytes(seed_r, SMAUGT_DELTA_BYTES) != 0) {
+            smaugt_secure_clear(seed_r, sizeof(seed_r));
+            return -1;
+        }
+    } else {
         cmov(seed_r, seed, SMAUGT_DELTA_BYTES, 1);
+    }
     expand_r(&r, seed_r);
 
     // Compute c1(x), c2(x)
@@ -122,6 +135,12 @@ void indcpa_enc(uint8_t ctxt[SMAUGT_CIPHERTEXT_BYTES],
     computeC2(&(ctxt_tmp.c2), mu, &pk_tmp.b, &r);
 
     pack_ct(ctxt, &ctxt_tmp);
+    // in decapsulation this is the re-encryption, whose comparison with the
+    // received ciphertext is secret (the packed copy is cleared by the caller)
+    smaugt_secure_clear(&ctxt_tmp, sizeof(ctxt_tmp));
+    smaugt_secure_clear(seed_r, sizeof(seed_r));
+    smaugt_secure_clear(&r, sizeof(r));
+    return 0;
 }
 
 /*************************************************
@@ -139,7 +158,7 @@ void indcpa_enc(uint8_t ctxt[SMAUGT_CIPHERTEXT_BYTES],
  *              - const uint8_t ctxt[SMAUGT_CIPHERTEXT_BYTES]: pointer to input
  *              ciphertext
  *
- * Specification: Implements @[KS X 123456, Algorithm 28, SMAUGT-T.PKE.Dec]
+ * Specification: Implements @[KS X 123456, Algorithm 34, PKE.Dec]
  **************************************************/
 void indcpa_dec(uint8_t mu[SMAUGT_MSG_BYTES],
                 const uint8_t sk[SMAUGT_PKE_SECRETKEY_BYTES],
@@ -188,4 +207,7 @@ void indcpa_dec(uint8_t mu[SMAUGT_MSG_BYTES],
         }
     }
 #endif
+    smaugt_secure_clear(&delta, sizeof(delta));
+    smaugt_secure_clear(&c1, sizeof(c1));
+    smaugt_secure_clear(&sk_tmp, sizeof(sk_tmp));
 }

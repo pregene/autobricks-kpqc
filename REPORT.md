@@ -1,5 +1,184 @@
 # Autobricks KpqC Test Report
 
+## Version 1.0.9 candidate
+
+Tested on 2026-12-23 on Ubuntu 22.04.5 amd64 with GCC 11.4.0, Rust 1.89.0
+and OpenSSL 3.5.10 and 3.6.5. The independent candidate build and both
+runtime builds produced byte-identical production modules. The package uses
+the benchmark compiled against 3.5.10.
+
+### Source and credential changes
+
+TC-014 reconstructed the pinned archives and local patches for AIMer V3.0
+(47 files), HAETAE 1.2.1 (68), NTRU+ at `0c648674f33c` (67) and SMAUG-T
+1.2.1 (72). The NTRU+ responses stayed identical. The HAETAE and SMAUG-T
+response files changed for every profile in those families. The independent
+upstream generators and native adapters each reproduced all 1,600 cases
+on both runtimes. TC-050 rejected four mismatched archive digests and an
+omitted patch.
+
+The initial compatibility check failed for all six HAETAE directions.
+Version 1.0.9 now uses [separate signature OIDs](README.md#key-formats-and-object-identifiers).
+**Reissue HAETAE-signed certificates before cutover.** Each runtime passed
+32 version-pair rows with the following expected outcomes.
+
+| Test | Result |
+| --- | --- |
+| TC-047 | NTRU+ 768, 864 and 1152 accepted the upper canonical boundary and rejected noncanonical input. Failed outputs were zeroed. |
+| TC-048 | HAETAE-2, 3 and 5 accepted same-version signatures and certificates and rejected cross-version ones. Each 1.0.8 encrypted test key issued a verifiable 1.0.9 certificate with unchanged key OID and new signature OIDs. |
+| TC-049 | All four SMAUG-T profiles propagated entropy failure, recovered and agreed on secrets in both directions. |
+| TC-053 | Both versions restored all 16 encrypted key types with identical public encodings. AIMer signatures and all seven KEMs worked in both directions. |
+
+### Functional and packaging evidence
+
+| Test | Result |
+| --- | --- |
+| TC-002 through TC-010, TC-012 through TC-022, TC-025 through TC-030 | Unit, EVP, panic gate, incremental rebuild, provenance, exchange, identity, recovery and concurrency checks passed. Concurrency reached 32 workers. |
+| TC-023, TC-031, TC-051 | ASan with leak detection and UBSan completed on both runtimes. Per runtime, 256 single-bit changes and 1,024 truncated SPKI or encrypted PKCS#8 inputs passed their rejection or secret mismatch checks. The X.509 runner also rejected three DER truncations per leaf. These are bounded mutation tests. |
+| TC-032, TC-033 | Four runtime pairs passed 36 standalone signature exchanges and 252 signed messages. |
+| TC-034 through TC-040 | Each runtime restored 16 profiles in PEM and DER. All four issuer/reader combinations verified nine roots, nine intermediates and 16 leaves each, rejected 64 invalid chains and denied seven KEM signers. |
+| TC-041 through TC-045 | Production and isolated providers passed 48 TLS 1.3 sessions and 288 negative scenarios across four combinations. ML-DSA exchanged 24,000 messages. Production exposed no test schemes. |
+| TC-046, TC-052 | The 18-member archive passed inventory checks, staged installation, removal, both runtimes and 12 production TLS sessions with 72 rejection cases. A disposable signer verified the delivery inventory. Modified bytes, missing signature and another key were rejected. No official release signature was produced. |
+
+The sandbox prevented the initial leak check. The complete reruns used an
+environment that supports LeakSanitizer. GCC ThreadSanitizer startup was
+intermittent, including an early segmentation fault on 3.5.10 and an
+unexpected memory mapping on 3.6.5. Each runtime subsequently completed
+all ten thread workloads without a TSan diagnostic. The startup issue
+remains unresolved.
+
+| Candidate artifact | SHA-256 |
+| --- | --- |
+| Ubuntu 22.04 amd64 archive | `fc9692cd5097b83ce371adb221c83960a7a60db83ae184590efa37b1e94a24ac` |
+| libautobricks_kpqc_1.0.9.so | `c67f45b6627722a94b67a132c4ab651ff18bf7450c0fa8abc1e2525b74fae5ed` |
+| bm-kpqc | `bd162db4884045b950ab7efbc10563c2beef01a7a0807f17c0b21bbbe8a49aa0` |
+
+### 1.0.9 performance results
+
+TC-011 and TC-024 used 1,000 samples per profile and runtime. The validator
+independently recomputed all 48 summaries per runtime from the 16,000 sample
+rows. Units are microseconds. Bold means identify the highest mean operation
+within each profile. Both runtime runs overlapped other regression workloads.
+These results describe the observed runs and are unsuitable for ranking
+runtime versions.
+
+| OpenSSL | Family | Highest mean operation | Mean (µs) |
+| --- | --- | --- | ---: |
+| 3.5.10 | AIMer | AIMer-256s sign | 54343.52 |
+| 3.5.10 | HAETAE | HAETAE-5 sign | 2383.69 |
+| 3.5.10 | NTRUplus | NTRUplus-1152 keygen | 45.63 |
+| 3.5.10 | SMAUG-T | SMAUG-T-5 decapsulate | 65.36 |
+| 3.6.5 | AIMer | AIMer-256s sign | 54307.64 |
+| 3.6.5 | HAETAE | HAETAE-5 sign | 2193.44 |
+| 3.6.5 | NTRUplus | NTRUplus-1152 keygen | 46.96 |
+| 3.6.5 | SMAUG-T | SMAUG-T-5 decapsulate | 66.95 |
+
+### OpenSSL 3.5.10 1 Dec 2026
+
+| Profile | Operation | Min | Median | Mean | p95 | Max |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| AIMer-128f | keygen | 62.06 | 65.69 | 67.24 | 73.87 | 170.55 |
+| AIMer-128f | sign | 958.99 | 1029.83 | **1044.92** | 1116.70 | 2279.59 |
+| AIMer-128f | verify | 811.07 | 875.27 | 886.74 | 957.47 | 1958.00 |
+| AIMer-128s | keygen | 64.38 | 68.45 | 69.77 | 75.90 | 246.50 |
+| AIMer-128s | sign | 7705.78 | 8193.06 | **8265.21** | 8817.01 | 13203.50 |
+| AIMer-128s | verify | 6974.25 | 7409.56 | 7493.02 | 7975.01 | 15419.04 |
+| AIMer-192f | keygen | 177.82 | 191.63 | 194.47 | 216.71 | 307.13 |
+| AIMer-192f | sign | 2955.09 | 3154.32 | **3170.67** | 3340.18 | 4607.15 |
+| AIMer-192f | verify | 2520.30 | 2744.31 | 2758.85 | 2914.61 | 4472.09 |
+| AIMer-192s | keygen | 181.67 | 194.06 | 197.91 | 217.65 | 446.62 |
+| AIMer-192s | sign | 23671.58 | 26282.76 | **26452.90** | 28464.67 | 47026.12 |
+| AIMer-192s | verify | 21816.99 | 24394.00 | 24605.12 | 26739.36 | 39463.92 |
+| AIMer-256f | keygen | 554.68 | 610.41 | 634.27 | 816.61 | 1215.09 |
+| AIMer-256f | sign | 7325.02 | 7745.35 | **7909.06** | 8810.25 | 12732.57 |
+| AIMer-256f | verify | 5973.33 | 6381.15 | 6543.77 | 7413.79 | 11829.48 |
+| AIMer-256s | keygen | 560.55 | 625.83 | 666.36 | 1033.35 | 1269.17 |
+| AIMer-256s | sign | 49529.63 | 53056.82 | **54343.52** | 59310.91 | 140019.33 |
+| AIMer-256s | verify | 43959.11 | 47110.98 | 48342.18 | 53035.49 | 130456.87 |
+| HAETAE-2 | keygen | 28.42 | 142.64 | 195.65 | 531.54 | 1118.32 |
+| HAETAE-2 | sign | 210.32 | 875.71 | **1245.80** | 3593.31 | 7407.39 |
+| HAETAE-2 | verify | 30.59 | 33.14 | 34.40 | 38.87 | 91.28 |
+| HAETAE-3 | keygen | 48.28 | 231.10 | 320.38 | 863.48 | 1806.80 |
+| HAETAE-3 | sign | 328.43 | 1246.39 | **1612.41** | 4339.51 | 9895.70 |
+| HAETAE-3 | verify | 51.82 | 55.42 | 57.24 | 64.16 | 145.26 |
+| HAETAE-5 | keygen | 59.83 | 182.15 | 245.85 | 616.21 | 1504.03 |
+| HAETAE-5 | sign | 395.24 | 1634.35 | **2383.69** | 6612.74 | 19929.13 |
+| HAETAE-5 | verify | 61.10 | 66.52 | 68.88 | 77.10 | 189.65 |
+| NTRUplus-768 | keygen | 26.15 | 26.63 | **27.44** | 28.91 | 157.89 |
+| NTRUplus-768 | encapsulate | 13.17 | 13.90 | 14.32 | 15.10 | 94.24 |
+| NTRUplus-768 | decapsulate | 14.72 | 15.96 | 16.19 | 17.34 | 86.32 |
+| NTRUplus-864 | keygen | 37.08 | 37.56 | **38.52** | 42.03 | 124.79 |
+| NTRUplus-864 | encapsulate | 16.88 | 17.36 | 18.06 | 18.92 | 110.04 |
+| NTRUplus-864 | decapsulate | 19.64 | 20.20 | 21.28 | 22.70 | 141.15 |
+| NTRUplus-1152 | keygen | 36.68 | 41.55 | **45.63** | 67.98 | 136.93 |
+| NTRUplus-1152 | encapsulate | 19.07 | 19.67 | 20.21 | 20.99 | 100.39 |
+| NTRUplus-1152 | decapsulate | 21.79 | 22.42 | 23.51 | 25.16 | 199.54 |
+| SMAUG-T-1 | keygen | 16.64 | 17.75 | 18.30 | 20.09 | 94.48 |
+| SMAUG-T-1 | encapsulate | 15.63 | 16.42 | 16.98 | 18.37 | 123.33 |
+| SMAUG-T-1 | decapsulate | 20.12 | 21.25 | **21.69** | 24.11 | 95.02 |
+| SMAUG-T-3 | keygen | 32.66 | 34.63 | 36.22 | 39.95 | 159.38 |
+| SMAUG-T-3 | encapsulate | 32.01 | 33.76 | 34.77 | 38.58 | 117.97 |
+| SMAUG-T-3 | decapsulate | 37.39 | 39.68 | **40.50** | 45.22 | 136.91 |
+| SMAUG-T-5 | keygen | 50.53 | 53.26 | 54.83 | 61.67 | 137.10 |
+| SMAUG-T-5 | encapsulate | 51.01 | 53.72 | 55.38 | 61.96 | 203.87 |
+| SMAUG-T-5 | decapsulate | 59.94 | 63.14 | **65.36** | 72.92 | 203.95 |
+| SMAUG-T-T | keygen | 16.55 | 17.17 | 18.38 | 20.43 | 182.57 |
+| SMAUG-T-T | encapsulate | 15.48 | 16.29 | 17.13 | 19.22 | 144.88 |
+| SMAUG-T-T | decapsulate | 21.19 | 22.21 | **23.01** | 26.19 | 105.70 |
+
+### OpenSSL 3.6.5 29 Sep 2026
+
+| Profile | Operation | Min | Median | Mean | p95 | Max |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| AIMer-128f | keygen | 62.02 | 66.00 | 67.34 | 73.57 | 151.69 |
+| AIMer-128f | sign | 960.49 | 1029.72 | **1041.24** | 1112.14 | 2160.42 |
+| AIMer-128f | verify | 806.99 | 877.85 | 886.95 | 956.66 | 2082.68 |
+| AIMer-128s | keygen | 62.70 | 68.43 | 69.91 | 76.66 | 271.13 |
+| AIMer-128s | sign | 7690.06 | 8198.44 | **8290.50** | 8794.86 | 16448.71 |
+| AIMer-128s | verify | 6976.83 | 7414.67 | 7501.69 | 8025.97 | 14379.88 |
+| AIMer-192f | keygen | 176.93 | 193.19 | 197.32 | 222.49 | 435.09 |
+| AIMer-192f | sign | 2925.43 | 3158.37 | **3180.12** | 3382.28 | 4102.61 |
+| AIMer-192f | verify | 2541.77 | 2745.40 | 2761.87 | 2925.92 | 3766.64 |
+| AIMer-192s | keygen | 181.65 | 193.76 | 197.19 | 216.08 | 325.33 |
+| AIMer-192s | sign | 23604.98 | 26314.48 | **26471.60** | 28511.75 | 34706.22 |
+| AIMer-192s | verify | 21797.19 | 24427.29 | 24607.64 | 26354.34 | 36192.88 |
+| AIMer-256f | keygen | 553.97 | 612.48 | 635.26 | 773.52 | 1250.38 |
+| AIMer-256f | sign | 7232.54 | 7771.25 | **7922.51** | 8796.37 | 13043.54 |
+| AIMer-256f | verify | 6032.43 | 6393.95 | 6577.37 | 7377.93 | 13640.70 |
+| AIMer-256s | keygen | 560.92 | 627.95 | 681.98 | 1106.03 | 1280.96 |
+| AIMer-256s | sign | 49438.47 | 53189.55 | **54307.64** | 59050.12 | 130497.77 |
+| AIMer-256s | verify | 43886.16 | 47200.73 | 48395.57 | 52901.90 | 128874.57 |
+| HAETAE-2 | keygen | 28.30 | 140.46 | 198.06 | 559.37 | 1378.30 |
+| HAETAE-2 | sign | 213.87 | 1019.35 | **1341.51** | 3742.66 | 8359.08 |
+| HAETAE-2 | verify | 30.54 | 33.04 | 34.04 | 38.36 | 103.52 |
+| HAETAE-3 | keygen | 48.16 | 259.81 | 337.22 | 912.29 | 1664.24 |
+| HAETAE-3 | sign | 325.16 | 1234.87 | **1622.69** | 4417.25 | 10711.08 |
+| HAETAE-3 | verify | 51.74 | 55.28 | 57.32 | 63.90 | 198.49 |
+| HAETAE-5 | keygen | 59.71 | 183.44 | 246.30 | 617.25 | 1542.86 |
+| HAETAE-5 | sign | 392.66 | 1608.89 | **2193.44** | 6108.97 | 13566.51 |
+| HAETAE-5 | verify | 61.10 | 66.41 | 68.32 | 77.42 | 196.45 |
+| NTRUplus-768 | keygen | 25.08 | 26.51 | **27.19** | 29.20 | 76.89 |
+| NTRUplus-768 | encapsulate | 13.17 | 13.71 | 13.93 | 14.31 | 106.51 |
+| NTRUplus-768 | decapsulate | 14.49 | 15.77 | 16.03 | 16.39 | 137.28 |
+| NTRUplus-864 | keygen | 37.12 | 37.48 | **39.06** | 43.25 | 122.77 |
+| NTRUplus-864 | encapsulate | 16.93 | 17.40 | 17.97 | 18.85 | 99.21 |
+| NTRUplus-864 | decapsulate | 19.71 | 20.23 | 21.13 | 21.50 | 171.84 |
+| NTRUplus-1152 | keygen | 36.80 | 42.99 | **46.96** | 68.75 | 114.86 |
+| NTRUplus-1152 | encapsulate | 19.23 | 20.39 | 20.67 | 21.89 | 37.57 |
+| NTRUplus-1152 | decapsulate | 22.02 | 23.28 | 23.75 | 24.92 | 165.88 |
+| SMAUG-T-1 | keygen | 16.10 | 16.81 | 17.67 | 19.83 | 121.05 |
+| SMAUG-T-1 | encapsulate | 15.66 | 16.62 | 17.20 | 19.20 | 96.16 |
+| SMAUG-T-1 | decapsulate | 22.40 | 23.56 | **24.00** | 26.13 | 65.23 |
+| SMAUG-T-3 | keygen | 31.30 | 33.00 | 34.19 | 38.40 | 156.75 |
+| SMAUG-T-3 | encapsulate | 29.92 | 31.63 | 32.45 | 36.47 | 115.00 |
+| SMAUG-T-3 | decapsulate | 38.73 | 40.80 | **41.88** | 46.62 | 148.23 |
+| SMAUG-T-5 | keygen | 51.75 | 54.48 | 56.37 | 64.71 | 156.95 |
+| SMAUG-T-5 | encapsulate | 48.73 | 51.32 | 52.69 | 59.70 | 164.18 |
+| SMAUG-T-5 | decapsulate | 61.63 | 64.63 | **66.95** | 75.58 | 327.09 |
+| SMAUG-T-T | keygen | 16.04 | 16.65 | 17.59 | 19.34 | 136.71 |
+| SMAUG-T-T | encapsulate | 16.16 | 16.59 | 17.63 | 19.60 | 150.91 |
+| SMAUG-T-T | decapsulate | 21.47 | 22.05 | **22.82** | 25.94 | 166.90 |
+
 ## Version 1.0.8 result
 
 On 2026-12-17 the Ubuntu 22.04 amd64 candidate passed TC-001 through

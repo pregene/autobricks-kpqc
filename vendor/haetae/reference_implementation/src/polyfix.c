@@ -5,6 +5,7 @@
 #include "fixpoint.h"
 #include "params.h"
 #include "sampler.h"
+#include "secure_clear.h"
 
 #include <stdint.h>
 
@@ -35,14 +36,14 @@ void polyfix_add(polyfix *c, const polyfix *a, const poly *b) {
  *              - const polyfix *a: pointer to first summand
  *              - const polyfix *b: pointer to second summand
  **************************************************/
-void polyfixfix_sub(polyfix *c, const polyfix *a, const polyfix *b) {
+static void polyfixfix_sub(polyfix *c, const polyfix *a, const polyfix *b) {
   unsigned int i;
 
   for (i = 0; i < HAETAE_N; ++i)
     c->coeffs[i] = a->coeffs[i] - b->coeffs[i];
 }
 
-int32_t fix_round(int32_t num) {
+static int32_t fix_round(int32_t num) {
   return (num + HAETAE_LNHALF) >> HAETAE_LNBITS;
 }
 
@@ -193,11 +194,12 @@ void polyfixvecl_round(polyvecl *a, const polyfixvecl *b) {
 }
 
 /*************************************************
- * Name:        polyfixveclk_norm2
+ * Name:        polyfixveclk_sqnorm2
  *
- * Description: Calculates L2 norm of a fixed point polynomial vector with
- *              length HAETAE_L + HAETAE_K The result is L2 norm * HAETAE_LN
- *               similar to the way polynomial is usually stored
+ * Description: Calculates the squared L2 norm of a fixed point polynomial
+ *              vector with length HAETAE_L + HAETAE_K. The coefficients are
+ *              stored scaled by HAETAE_LN, so the result is the squared norm
+ *              times HAETAE_LN^2
  *
  * Arguments:   - polyfixvecl *a: polynomial vector with length HAETAE_L to
  *              calculate norm
@@ -234,14 +236,14 @@ uint64_t polyfixveclk_sqnorm2(const polyfixvecl *a, const polyfixveck *b) {
  *              - uint8_t seed[HAETAE_CRHBYTES]: input seed bytes
  *              - const uint16_t nonce: input nonce
  *
- * Specification: Implements @[KS X 123456, Algorithm 11, SampleHyperBall]
+ * Specification: Implements @[Algorithm 13, SampleHyperball]
  **************************************************/
 uint16_t polyfixveclk_sample_hyperball(polyfixvecl *y1, polyfixveck *y2,
                                        uint8_t *b,
                                        const uint8_t seed[HAETAE_CRHBYTES],
                                        const uint16_t nonce) {
   uint16_t ni = nonce;
-  uint64_t samples[HAETAE_N * (HAETAE_L + HAETAE_K)];
+  fp96_76 samples[HAETAE_N * (HAETAE_L + HAETAE_K)];
   fp96_76 sqsum, invsqrt;
   unsigned int i, j;
   uint8_t signs[HAETAE_N * (HAETAE_L + HAETAE_K) / 8];
@@ -258,28 +260,24 @@ uint16_t polyfixveclk_sample_hyperball(polyfixvecl *y1, polyfixveck *y2,
       sample_gauss_N(&samples[HAETAE_N * i], &signs[HAETAE_N / 8 * i], &sqsum,
                      seed, ni++, HAETAE_N);
 
-    // divide sqsum by 2 and approximate inverse square root
-    sqsum.limb48[0] += 1; // rounding
-    sqsum.limb48[0] >>= 1;
-    sqsum.limb48[0] += (sqsum.limb48[1] & 1) << 47;
-    sqsum.limb48[1] >>= 1;
-    sqsum.limb48[1] += sqsum.limb48[0] >> 48;
-    sqsum.limb48[0] &= (1ULL << 48) - 1;
-    fixpoint_newton_invsqrt(&invsqrt, &sqsum);
+    // approximate the inverse square root of sqsum, rescaled by
+    // 2^(INVSQRT_SHIFT / 2), and multiply it by the radius; the rescaling is
+    // undone by the (exact) shift of the radius
+    fixpoint_newton_invsqrt_scaled(&invsqrt, &sqsum);
     fixpoint_mul_high(&sqsum, &invsqrt,
                       (uint64_t)(HAETAE_B0 * HAETAE_LN + HAETAE_SQNM / 2)
-                          << (28 - 13));
+                          << (28 - 13 - INVSQRT_SHIFT / 2));
 
     for (i = 0; i < HAETAE_L; i++) {
       for (j = 0; j < HAETAE_N; j++)
         y1->vec[i].coeffs[j] = fixpoint_mul_rnd13(
-            samples[(i * HAETAE_N + j)], &sqsum,
+            &samples[(i * HAETAE_N + j)], &sqsum,
             (signs[(i * HAETAE_N + j) / 8] >> ((i * HAETAE_N + j) % 8)) & 1);
     }
     for (i = HAETAE_L; i < HAETAE_K + HAETAE_L; i++) {
       for (j = 0; j < HAETAE_N; j++)
         y2->vec[i - HAETAE_L].coeffs[j] = fixpoint_mul_rnd13(
-            samples[(i * HAETAE_N + j)], &sqsum,
+            &samples[(i * HAETAE_N + j)], &sqsum,
             (signs[(i * HAETAE_N + j) / 8] >> ((i * HAETAE_N + j) % 8)) & 1);
     }
   } while (polyfixveclk_sqnorm2(y1, y2) > HAETAE_B0SQ * HAETAE_LN * HAETAE_LN);
@@ -289,10 +287,21 @@ uint16_t polyfixveclk_sample_hyperball(polyfixvecl *y1, polyfixveck *y2,
     for (i = 0; i < HAETAE_CRHBYTES; i++) {
       tmp[i] = seed[i];
     }
+    // b takes the next nonce for itself: the next signing attempt continues
+    // after it. Otherwise SHAKE256(seed || ni) would also be the first stream
+    // of that attempt, and b (whose bit 1 decides the second rejection test)
+    // would be the signs of its first eight coefficients.
     tmp[HAETAE_CRHBYTES + 0] = ni >> 0;
     tmp[HAETAE_CRHBYTES + 1] = ni >> 8;
     shake256(b, 1, tmp, HAETAE_CRHBYTES + 2);
+    ni++;
+    haetae_secure_clear(tmp, sizeof(tmp));
   }
 
+  // clear the Gaussian samples, their signs and the scaling of the secret y
+  haetae_secure_clear(samples, sizeof(samples));
+  haetae_secure_clear(signs, sizeof(signs));
+  haetae_secure_clear(&sqsum, sizeof(sqsum));
+  haetae_secure_clear(&invsqrt, sizeof(invsqrt));
   return ni;
 }

@@ -2,6 +2,7 @@
 
 #include "hash.h"
 #include "fips202.h"
+#include "secure_clear.h"
 
 void shake256_absorb_twice_squeeze(uint8_t *out, size_t outlen,
                                    const uint8_t *in1, size_t inlen1,
@@ -12,4 +13,5 @@ void shake256_absorb_twice_squeeze(uint8_t *out, size_t outlen,
     shake256_absorb(&state, in2, inlen2);
     shake256_finalize(&state);
     shake256_squeeze(out, outlen, &state);
+    smaugt_secure_clear(&state, sizeof(state));
 }

@@ -61,28 +61,29 @@ int randombytes(uint8_t *out, size_t outlen) {
   return 0;
 }
 #else
+// opens /dev/urandom for each call (no shared descriptor between threads,
+// none inherited by exec'd processes); a read of 0 bytes is an error
 int randombytes(uint8_t *out, size_t outlen) {
-  static int fd = -1;
+  int fd;
   ssize_t ret;
 
-  while (fd == -1) {
-    fd = open("/dev/urandom", O_RDONLY);
-    if (fd == -1 && errno == EINTR)
-      continue;
-    else if (fd == -1)
-      abort();
-  }
+  do {
+    fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+  } while (fd == -1 && errno == EINTR);
+  if (fd == -1)
+    abort();
 
   while (outlen > 0) {
     ret = read(fd, out, outlen);
     if (ret == -1 && errno == EINTR)
       continue;
-    else if (ret == -1)
+    else if (ret <= 0)
       abort();
 
     out += ret;
     outlen -= ret;
   }
+  close(fd);
   return 0;
 }
 #endif

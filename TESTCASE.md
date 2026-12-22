@@ -1,7 +1,7 @@
 # Autobricks KpqC Test Cases
 
 This document defines the complete functional and performance test scope for
-Autobricks KpqC 1.0.8. Test evidence and measured results are recorded in
+Autobricks KpqC 1.0.9. Test evidence and measured results are recorded in
 `REPORT.md`.
 
 ## Profile matrix
@@ -21,7 +21,7 @@ run is incomplete when any listed profile is skipped.
 - Objective: prove that each vendored source tree is the recorded upstream
   revision with only the recorded local patches applied.
 - Preconditions: `vendor/manifest.json` and all four source trees exist.
-- Procedure: verify repository URL, commit ID, archive SHA-256, extraction
+- Procedure: verify source URL, commit or distribution version, archive SHA-256, extraction
   directory, license file and enabled profile list.
 - Expected result: every recorded value matches the checked-in material.
 - Evidence: manifest validation output and repository diff check.
@@ -257,12 +257,30 @@ an empty alternate root after removal.
 TC-041 and TC-044 use production modules. TC-042 uses only the isolated test
 provider, with certificates issued by production. TC-043 keeps the six
 rejection scenarios for each corresponding variant. TC-042 is not a positive
-acceptance criterion for a distributed module. TC-045 and TC-046 are new
-case identifiers; TC-001 through TC-044 retain their existing meanings.
+acceptance criterion for a distributed module. TC-001 through TC-046 retain their existing meanings.
 
 ## Completion rule
 
-A full regression PASS requires TC-001 through TC-045 and every applicable
-profile. A release additionally requires TC-046 for every distributed archive.
+A 1.0.9 regression pass requires TC-001 through TC-045 and TC-047 through
+TC-051 and TC-053 for every applicable profile. Distribution requires
+TC-046 and TC-052 for each archive plus verification with the approved
+release identity.
 The focused `--mtls-only` result covers TC-041 through TC-045 only;
 `--production-only` covers the ML-DSA subset (TC-041/043/044) only.
+
+## Version 1.0.9 acceptance
+
+Use the four pinned archives, both OpenSSL installations and the production
+providers from 1.0.8 and the candidate in separate module directories.
+Preserve the runtime versions, module digests and per-case results. Keep all
+credentials disposable. Never retain private material in test logs.
+
+| Case | Objective and procedure | Required evidence |
+| --- | --- | --- |
+| TC-047 | Run key_validation via scripts/native-tests.sh on each runtime. Exercise coefficients 3456 and 3457, malformed ciphertext and both encoded secret polynomials. | Three boundary passes, rejection of invalid inputs and zeroed failed outputs. |
+| TC-048 | Run adapter KATs and scripts/version-interop.py. Verify same-version signatures and certificates, reject mismatched versions and reissue with the old encrypted key. | All three HAETAE profiles pass 100 vectors each. Both signature identifiers in each reissued certificate match the 1.0.9 identifier. SPKI is unchanged. |
+| TC-049 | Inject key generation and encapsulation entropy failures in key_validation. Exchange SMAUG-T secrets across versions. | All four profiles clear partial output, recover and agree on the same 32-byte secret. |
+| TC-050 | Set KPQC_ARCHIVES and run scripts/test-vendor-rejections.py. Check untampered archives before substituting each digest and omitting the NTRU+ patch in private copies. | Original inventory passes and all five altered inputs fail for the expected reason. |
+| TC-051 | Run scripts/sanitize.sh and scripts/x509.py. Replay seed 109 for signature or ciphertext mutations and SPKI and encrypted PKCS#8 truncations. Truncate DER certificates at three positions. | Each profile rejects invalid encodings and signatures. Modified ciphertext must fail or yield a different secret. Retain counts and sanitizer status. |
+| TC-052 | Run scripts/test-release-signature.sh with the selected OpenSSL executable and verified TC-046 archive. | Accept the ephemeral signer's signature. Reject a changed archive, unrelated signer or missing signature. This test does not authorize release signing. |
+| TC-053 | Run scripts/version-interop.py OPENSSL BASELINE_MODULES CANDIDATE_MODULES with matching LD_LIBRARY_PATH. Use separate processes in both directions. | 32 rows, equal SPKI, restored encrypted keys and successful operations except for the mandatory HAETAE rejections in TC-048. |

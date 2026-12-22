@@ -8,12 +8,21 @@
 #include "polymat.h"
 #include "polyvec.h"
 #include "randombytes.h"
+#include "secure_clear.h"
 #include "symmetric.h"
 
 #include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+
+// A key is accepted if its squared singular value is at most
+// HAETAE_GAMMA^2 * HAETAE_N - HAETAE_SV_MARGIN. The value is an integer, so
+// comparing it with the floor of that bound gives the same decisions without
+// a floating-point operation on the secret value (a variable-time soft-float
+// routine on targets without an FPU).
+#define HAETAE_SV_BOUND                                                        \
+  ((int64_t)(HAETAE_GAMMA * HAETAE_GAMMA * HAETAE_N) - HAETAE_SV_MARGIN)
 
 /*************************************************
  * Name:        crypto_sign_keypair_internal
@@ -28,7 +37,7 @@
  *
  * Returns 0 (success)
  *
- * Specification: Implements @[KS X 123456, Algorithm 48, KeyGenInternal]
+ * Specification: Implements @[Algorithm 54, KeyGenInternal]
  **************************************************/
 
 int crypto_sign_keypair_internal(uint8_t *vk, uint8_t *sk,
@@ -87,7 +96,7 @@ reject:
   polyveck_sub(&s2, &s2, &b0);
 
   int64_t squared_singular_value = polyvecmk_sk_singular_value(&s1, &s2);
-  if (squared_singular_value > HAETAE_GAMMA * HAETAE_GAMMA * HAETAE_N) {
+  if (squared_singular_value > HAETAE_SV_BOUND) {
     goto reject;
   }
 #elif HAETAE_MODE == HAETAE_MODE5
@@ -100,7 +109,7 @@ reject:
   polyvecmk_expand_S(&s1, &s2, sigma, counter);
   counter += HAETAE_M + HAETAE_K;
   int64_t squared_singular_value = polyvecmk_sk_singular_value(&s1, &s2);
-  if (squared_singular_value > HAETAE_GAMMA * HAETAE_GAMMA * HAETAE_N) {
+  if (squared_singular_value > HAETAE_SV_BOUND) {
     goto reject;
   }
 
@@ -119,30 +128,46 @@ reject:
   pack_vk(vk, &b, rhoprime);
   pack_sk(sk, vk, &s1, &s2, key);
 
+  // clear the secret seeds, the secret vectors and the XOF state that absorbed
+  // the seed
+  haetae_secure_clear(seedbuf, sizeof(seedbuf));
+  haetae_secure_clear(&s1, sizeof(s1));
+  haetae_secure_clear(&s1hat, sizeof(s1hat));
+  haetae_secure_clear(&s2, sizeof(s2));
+#if (HAETAE_MODE == HAETAE_MODE2) || (HAETAE_MODE == HAETAE_MODE3)
+  haetae_secure_clear(&b0, sizeof(b0)); // low bits of a + A0 * s1 + s2
+#elif HAETAE_MODE == HAETAE_MODE5
+  haetae_secure_clear(&s2hat, sizeof(s2hat));
+#endif
+  haetae_secure_clear(&state, sizeof(state));
   return 0;
 }
 
 /*************************************************
- * Name:        crypto_sign_keypair_internal
+ * Name:        crypto_sign_keypair
  *
  * Description: Generates public and private key.
  *
- * Arguments:   - uint8_t *vk: pointer to output public key (allocated
+ * Arguments:   - uint8_t *pk: pointer to output public key (allocated
  *              array of HAETAE_CRYPTO_PUBLICKEYBYTES bytes)
  *              - uint8_t *sk: pointer to output private key (allocated
  *              array of HAETAE_CRYPTO_SECRETKEYBYTES bytes)
  *
- * Returns 0 (success)
+ * Returns 0 (success) or -1 (randombytes failed)
  *
- * Specification: Implements @[KS X 123456, Algorithm 45, KeyGen]
+ * Specification: Implements @[Algorithm 51, KeyGen]
  **************************************************/
 int crypto_sign_keypair(uint8_t *pk, uint8_t *sk) {
   int ret = 0;
   uint8_t seed[HAETAE_SEEDBYTES] = {0};
 
-  randombytes(seed, HAETAE_SEEDBYTES);
+  if (randombytes(seed, HAETAE_SEEDBYTES) != 0) {
+    haetae_secure_clear(seed, sizeof(seed));
+    return -1;
+  }
 
   ret = crypto_sign_keypair_internal(pk, sk, seed);
+  haetae_secure_clear(seed, sizeof(seed));
 
   return ret;
 }
@@ -162,9 +187,18 @@ int crypto_sign_keypair(uint8_t *pk, uint8_t *sk) {
  *              - uint8_t *rnd: pointer to random seed
  *              - uint8_t *sk: pointer to bit-packed secret key
  *
- * Returns 0 (success)
+ * Returns 0 (success) or -1 if the signing attempts used up the 2^16 nonces
+ * of the 16-bit counter; *siglen is 0 then and sig is cleared. With a secret
+ * key from key generation this has negligible probability (some 9000
+ * rejected attempts in a row).
  *
- * Specification: Implements @[KS X 123456, Algorithm 49, SignInternal]
+ * sk must be a secret key that key generation output; it is not validated
+ * (see unpack_sk). With other bytes (out-of-range coefficients of s) every
+ * attempt may be rejected: the nonce limit makes the call return -1 then,
+ * instead of repeating the same attempts forever. A call that returns 0
+ * gives a signature that need not verify.
+ *
+ * Specification: Implements @[Algorithm 55, SignInternal]
  **************************************************/
 int crypto_sign_signature_internal(uint8_t *sig, size_t *siglen,
                                    const uint8_t *m, size_t mlen,
@@ -177,8 +211,10 @@ int crypto_sign_signature_internal(uint8_t *sig, size_t *siglen,
   uint8_t seedbuf[HAETAE_CRHBYTES] = {0}, key[HAETAE_SEEDBYTES] = {0};
   uint8_t mu[HAETAE_CRHBYTES] = {0};
   uint8_t b = 0; // one bit
-  uint16_t counter = 0;
+  uint16_t counter = 0, counter_prev;
+  uint32_t nonces = 0; // nonces used so far, at most 2^16 without a repeat
   uint64_t reject1, reject2;
+  int ret = 0;
 
   polyvecm s1;
   polyvecl A1[HAETAE_K], cs1;
@@ -211,7 +247,17 @@ int crypto_sign_signature_internal(uint8_t *sig, size_t *siglen,
 reject:
 
   /*------------------ 1. Sample y1 and y2 from hyperball ------------------*/
+  counter_prev = counter;
   counter = polyfixveclk_sample_hyperball(&y1, &y2, &b, seedbuf, counter);
+  // Past 2^16 nonces the 16-bit counter wraps around and the attempts
+  // repeat; this is public (the number of attempts is).
+  nonces += (uint16_t)(counter - counter_prev);
+  if (nonces > (UINT32_C(1) << 16)) {
+    haetae_secure_clear(sig, HAETAE_CRYPTO_BYTES);
+    *siglen = 0;
+    ret = -1;
+    goto out;
+  }
 
   /*------------------- 2. Compute a chanllenge c --------------------------*/
   // Round y1 and y2
@@ -262,7 +308,7 @@ reject:
   polyfixvecl_add(&z1, &y1, &cs1);
   polyfixveck_add(&z2, &y2, &cs2);
 
-  // reject if norm(z) >= B'
+  // reject if norm(z) > B'
   reject1 = ((uint64_t)HAETAE_B1SQ * HAETAE_LN * HAETAE_LN -
              polyfixveclk_sqnorm2(&z1, &z2)) >>
             63;
@@ -274,9 +320,11 @@ reject:
   polyfixfixvecl_sub(&z1tmp, &z1tmp, &y1);
   polyfixfixveck_sub(&z2tmp, &z2tmp, &y2);
 
-  // reject if norm(2z-y) < B and b' = 0
+  // reject if norm(2z-y) <= B and the second bit of b is set (probability
+  // 1/2); the boundary counts as inside (closed ball, as in the hyperball
+  // sampler)
   reject2 = (polyfixveclk_sqnorm2(&z1tmp, &z2tmp) -
-             (uint64_t)HAETAE_B0SQ * HAETAE_LN * HAETAE_LN) >>
+             (uint64_t)HAETAE_B0SQ * HAETAE_LN * HAETAE_LN - 1) >>
             63;
   reject2 &= 1;
   reject2 &= (b & 0x2) >> 1;
@@ -310,7 +358,30 @@ reject:
   }
   *siglen = HAETAE_CRYPTO_BYTES;
 
-  return 0;
+out:
+  // clear the secret key (key, s1, s2), the sampling seed, the XOF state that
+  // absorbed key, the sign bit and the values derived from y or s: y, c * s,
+  // z, 2z - y, round(y1)[0], round(z2) and A * round(y). Public, not cleared:
+  // A1, the challenge, the high bits, the hint and z1rnd, which holds round(z1)
+  // (the z1 of the signature)
+  haetae_secure_clear(key, sizeof(key));
+  haetae_secure_clear(seedbuf, sizeof(seedbuf));
+  haetae_secure_clear(&state, sizeof(state));
+  haetae_secure_clear(&b, sizeof(b));
+  haetae_secure_clear(&s1, sizeof(s1));
+  haetae_secure_clear(&s2, sizeof(s2));
+  haetae_secure_clear(&cs1, sizeof(cs1));
+  haetae_secure_clear(&cs2, sizeof(cs2));
+  haetae_secure_clear(&y1, sizeof(y1));
+  haetae_secure_clear(&y2, sizeof(y2));
+  haetae_secure_clear(&z1, sizeof(z1));
+  haetae_secure_clear(&z2, sizeof(z2));
+  haetae_secure_clear(&z1tmp, sizeof(z1tmp));
+  haetae_secure_clear(&z2tmp, sizeof(z2tmp));
+  haetae_secure_clear(&z2rnd, sizeof(z2rnd));
+  haetae_secure_clear(&z1rnd0, sizeof(z1rnd0));
+  haetae_secure_clear(&Ay, sizeof(Ay));
+  return ret;
 }
 
 /*************************************************
@@ -327,9 +398,11 @@ reject:
  *              - size_t ctxlen:  length of contex string
  *              - uint8_t *sk:    pointer to bit-packed secret key
  *
- * Returns 0 (success)
+ * Returns 0 (success) or -1 (context string too long, randombytes failed,
+ * or the nonces ran out: see crypto_sign_signature_internal, also on sk,
+ * which is not validated).
  *
- * Specification: Implements @[KS X 123456, Algorithm 46, Sign]
+ * Specification: Implements @[Algorithm 52, Sign]
  **************************************************/
 int crypto_sign_signature(uint8_t *sig, size_t *siglen, const uint8_t *m,
                           size_t mlen, const uint8_t *ctx, size_t ctxlen,
@@ -337,18 +410,24 @@ int crypto_sign_signature(uint8_t *sig, size_t *siglen, const uint8_t *m,
   uint8_t pre[256];
   uint8_t rnd[HAETAE_SEEDBYTES];
 
+  *siglen = 0; // no signature is written on the error paths below
   if (ctxlen > 255)
     return -1;
 
   /* Prepare pre = (ctxlen, ctx) */
   pre[0] = ctxlen;
-  if (ctxlen > 0)
+  if (ctxlen > 0) // ctx may be NULL for an empty context string
     memcpy(pre + 1, ctx, ctxlen);
 
-  randombytes(rnd, HAETAE_SEEDBYTES);
+  if (randombytes(rnd, HAETAE_SEEDBYTES) != 0) {
+    haetae_secure_clear(rnd, sizeof(rnd));
+    return -1;
+  }
 
-  return crypto_sign_signature_internal(sig, siglen, m, mlen, pre, 1 + ctxlen,
-                                        rnd, sk);
+  int ret = crypto_sign_signature_internal(sig, siglen, m, mlen, pre,
+                                           1 + ctxlen, rnd, sk);
+  haetae_secure_clear(rnd, sizeof(rnd));
+  return ret;
 }
 
 /*************************************************
@@ -367,18 +446,34 @@ int crypto_sign_signature(uint8_t *sig, size_t *siglen, const uint8_t *m,
  *              - size_t ctxlen: length of context string
  *              - const uint8_t *sk: pointer to bit-packed secret key
  *
- * Returns 0 (success) or -1 (context string too long)
+ * Returns 0 (success) or -1 (context string too long, randombytes failed, or
+ * the nonces ran out: see crypto_sign_signature); *smlen is 0 then, and with
+ * sm equal to m the message is as it was before the call
  **************************************************/
 int crypto_sign(uint8_t *sm, size_t *smlen, const uint8_t *m, size_t mlen,
                 const uint8_t *ctx, size_t ctxlen, const uint8_t *sk) {
   size_t i;
 
+  // check the context length before the message is moved: sm may be equal
+  // to m, and a rejected call must leave the caller's message as it was
+  if (ctxlen > 255) {
+    *smlen = 0;
+    return -1;
+  }
+
   for (i = 0; i < mlen; ++i)
     sm[HAETAE_CRYPTO_BYTES + mlen - 1 - i] = m[mlen - 1 - i];
   int ret = crypto_sign_signature(sm, smlen, sm + HAETAE_CRYPTO_BYTES, mlen,
                                   ctx, ctxlen, sk);
+  if (ret != 0) { // no signature was written
+    if (sm == m)  // move the caller's message back
+      for (i = 0; i < mlen; ++i)
+        sm[i] = sm[HAETAE_CRYPTO_BYTES + i];
+    *smlen = 0;
+    return ret;
+  }
   *smlen += mlen;
-  return ret;
+  return 0;
 }
 
 /*************************************************
@@ -386,7 +481,7 @@ int crypto_sign(uint8_t *sm, size_t *smlen, const uint8_t *m, size_t mlen,
  *
  * Description: Verifies signature.
  *
- * Arguments:   - uint8_t *m: pointer to input signature
+ * Arguments:   - const uint8_t *sig: pointer to input signature
  *              - size_t siglen: length of signature
  *              - const uint8_t *m: pointer to message
  *              - size_t mlen: length of message
@@ -396,7 +491,7 @@ int crypto_sign(uint8_t *sm, size_t *smlen, const uint8_t *m, size_t mlen,
  *
  * Returns 0 if signature could be verified correctly and -1 otherwise
  *
- * Specification: Implements @[KS X 123456, Algorithm 50, VerifyInternal]
+ * Specification: Implements @[Algorithm 56, VerifyInternal]
  **************************************************/
 int crypto_sign_verify_internal(const uint8_t *sig, size_t siglen,
                                 const uint8_t *m, size_t mlen,
@@ -405,7 +500,7 @@ int crypto_sign_verify_internal(const uint8_t *sig, size_t siglen,
   unsigned int i;
   uint8_t buf[HAETAE_POLYVECK_HIGHBITS_PACKEDBYTES + HAETAE_POLYC_PACKEDBYTES] =
       {0};
-  uint8_t mu[HAETAE_SEEDBYTES];
+  uint8_t mu[HAETAE_CRHBYTES];
   uint64_t sqnorm2;
   polyvecl A1[HAETAE_K], highz, lowz, z1;
   polyveck highbits, h, z2, w;
@@ -420,7 +515,9 @@ int crypto_sign_verify_internal(const uint8_t *sig, size_t siglen,
   /*------------------- 1. Recover A1 --------------------------------------*/
   // A1 = (-2b + qj || 2 * A0)
   // Unpack public key
-  unpack_vk(A1, vk);
+  if (unpack_vk(A1, vk)) {
+    return -1;
+  }
 
   // Unpack signature and Check conditions -- A1 is used only as intermediate
   // buffer for the low bits
@@ -473,8 +570,8 @@ int crypto_sign_verify_internal(const uint8_t *sig, size_t siglen,
 
   xof256_absorb_thrice(&state, vk, HAETAE_CRYPTO_PUBLICKEYBYTES, pre, prelen, m,
                        mlen);
-  xof256_squeeze(mu, HAETAE_SEEDBYTES, &state);
-  // c_seed = H(HighBits(A * y mod 2q), LSB(round(y0) * j), HAETAE_M)
+  xof256_squeeze(mu, HAETAE_CRHBYTES, &state);
+  // c_seed = H(HighBits(A * y mod 2q), LSB(round(y0) * j), mu)
   poly_challenge(&cprime, buf, mu);
 
   for (i = 0; i < HAETAE_N; ++i) {
@@ -490,7 +587,7 @@ int crypto_sign_verify_internal(const uint8_t *sig, size_t siglen,
  *
  * Description: Verifies signature.
  *
- * Arguments:   - uint8_t *m: pointer to input signature
+ * Arguments:   - const uint8_t *sig: pointer to input signature
  *              - size_t siglen: length of signature
  *              - const uint8_t *m: pointer to message
  *              - size_t mlen: length of message
@@ -500,7 +597,7 @@ int crypto_sign_verify_internal(const uint8_t *sig, size_t siglen,
  *
  * Returns 0 if signature could be verified correctly and -1 otherwise
  *
- * Specification: Implements @[KS X 123456, Algorithm 47, Verify]
+ * Specification: Implements @[Algorithm 53, Verify]
  **************************************************/
 int crypto_sign_verify(const uint8_t *sig, size_t siglen, const uint8_t *m,
                        size_t mlen, const uint8_t *ctx, size_t ctxlen,
@@ -511,7 +608,7 @@ int crypto_sign_verify(const uint8_t *sig, size_t siglen, const uint8_t *m,
     return -1;
 
   pre[0] = ctxlen;
-  if (ctxlen > 0)
+  if (ctxlen > 0) // ctx may be NULL for an empty context string
     memcpy(pre + 1, ctx, ctxlen);
 
   return crypto_sign_verify_internal(sig, siglen, m, mlen, pre, 1 + ctxlen, vk);
@@ -527,9 +624,14 @@ int crypto_sign_verify(const uint8_t *sig, size_t siglen, const uint8_t *m,
  *              - size_t *mlen: pointer to output length of message
  *              - const uint8_t *sm: pointer to signed message
  *              - size_t smlen: length of signed message
+ *              - const uint8_t *ctx: pointer to context string (may be
+ *                NULL if ctxlen is 0)
+ *              - size_t ctxlen: length of context string (at most 255)
  *              - const uint8_t *vk: pointer to bit-packed public key
  *
- * Returns 0 if signed message could be verified correctly and -1 otherwise
+ * Returns 0 if signed message could be verified correctly and -1 otherwise.
+ * On failure *mlen is set to (size_t)-1 and the first smlen bytes of m are
+ * zeroed: with m equal to sm, the signed message is overwritten.
  **************************************************/
 int crypto_sign_open(uint8_t *m, size_t *mlen, const uint8_t *sm, size_t smlen,
                      const uint8_t *ctx, size_t ctxlen, const uint8_t *vk) {

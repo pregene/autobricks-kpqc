@@ -36,7 +36,7 @@
 #endif
 
 #if !defined(SMAUGT_CONFIG_NAMESPACE_PREFIX)
-#define SMAUGT_CONFIG_NAMESPACE_PREFIX cryptolab_smaugt_
+#define SMAUGT_CONFIG_NAMESPACE_PREFIX smaugt_
 #endif
 
 #if !defined(SMAUGT_CONFIG_NAMESPACE_PREFIX_MODE)

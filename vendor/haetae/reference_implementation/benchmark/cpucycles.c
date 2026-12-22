@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 uint64_t cpucycles_overhead(void) {
-  uint64_t t0, t1, overhead = -1LL;
+  uint64_t t0, t1, overhead = UINT64_MAX;
   unsigned int i;
 
   for (i = 0; i < 100000; i++) {

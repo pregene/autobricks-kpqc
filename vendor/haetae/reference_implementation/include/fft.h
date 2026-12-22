@@ -20,7 +20,5 @@ typedef struct {
 void fft(complex_fp32_16 data[FFT_N]);
 #define fft_init_and_bitrev HAETAE_NAMESPACE(fft_init_and_bitrev)
 void fft_init_and_bitrev(complex_fp32_16 r[FFT_N], const poly *x);
-#define complex_fp_sqabs HAETAE_NAMESPACE(complex_fp_sqabs)
-int32_t complex_fp_sqabs(complex_fp32_16 x);
 
 #endif /* !HAETAE_FFT_H */

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 
 #include "poly.h"
+#include "ct.h"
+#include "secure_clear.h"
 #include "toomcook.h"
 #include <string.h>
 
@@ -14,10 +16,15 @@
  *
  * Return: |(x mod q) - Q/2|
  **************************************************/
-uint16_t flipabs(uint16_t x) {
-    int16_t r, m;
+static uint16_t flipabs(uint16_t x) {
+    int16_t r;
+    int32_t m;
     r = x - (SMAUGT_MODULUS_SCALED_Q_HALF);
-    m = r >> 15;
+    // The mask goes through the value barrier. x is a decrypted coefficient,
+    // and clang otherwise turns the absolute value into a conditional jump on
+    // the sign of r on targets without a conditional move (x86 -march=i386,
+    // SPARC v8, 32-bit PowerPC): the message bits of decapsulation.
+    m = ct_value_barrier_i32(r >> 15);
     return (r + m) ^ m;
 }
 
@@ -28,13 +35,18 @@ uint16_t flipabs(uint16_t x) {
  *
  * Arguments:   - poly *r: pointer to output polynomial
  *              - const uint8_t msg[SMAUGT_MSG_BYTES]: pointer to input message
+ *
+ * Specification: Implements @[KS X 123456, Algorithm 28, D2Ecd]
  **************************************************/
 void d2_ecd(poly *r, const uint8_t msg[SMAUGT_MSG_BYTES]) {
     unsigned int mask;
     for (size_t i = 0; i < SMAUGT_MSG_BYTES; i++) {
         for (size_t j = 0; j < 8; j++) {
-            mask = (msg[i] >> j) & 1;
-            mask = (mask * SMAUGT_MODULUS_SCALED_Q_HALF) &
+            // The message bit as a mask through the value barrier. A
+            // product with the bit gives the same value, but clang turns it
+            // into a conditional move (x86-64) or, without one (x86
+            // -march=i386), a conditional jump on the bit.
+            mask = ct_value_barrier_u32(0u - ((msg[i] >> j) & 1)) &
                    SMAUGT_MODULUS_SCALED_Q_HALF;
             r->coeffs[8 * i + j] = mask;
             r->coeffs[8 * i + j + 128] = mask;
@@ -49,6 +61,8 @@ void d2_ecd(poly *r, const uint8_t msg[SMAUGT_MSG_BYTES]) {
  *
  * Arguments:   - uint8_t msg[SMAUGT_MSG_BYTES]: pointer to output message
  *              - const poly *x: pointer to input polynomial
+ *
+ * Specification: Implements @[KS X 123456, Algorithm 29, D2Dcd]
  **************************************************/
 void d2_dcd(uint8_t msg[SMAUGT_MSG_BYTES], const poly *x) {
     uint16_t t;
@@ -95,6 +109,13 @@ static inline void poly_sub(poly *r, const poly *a, const poly *b) {
 }
 
 #define vec_vec_mult SMAUGT_NAMESPACE(vec_vec_mult)
+// a * 2^s modulo 2^16, for a coefficient that may be negative: the shift is
+// done on the unsigned value, as a left shift of a negative value is
+// undefined in C
+static inline int16_t shl16(int16_t a, unsigned int s) {
+    return (int16_t)(uint16_t)((uint32_t)(uint16_t)a << s);
+}
+
 /*************************************************
  * Name:        vec_vec_mult
  *
@@ -134,10 +155,11 @@ void vec_vec_mult_add(poly *r, const polyvec *a, const polyvec *b,
     memset(&res, 0, sizeof(poly));
     vec_vec_mult(&res, &al, b);
     for (j = 0; j < SMAUGT_N; ++j)
-        res.coeffs[j] =
-            (uint16_t)((uint32_t)(uint16_t)res.coeffs[j] << mod);
+        res.coeffs[j] = shl16(res.coeffs[j], mod);
 
     poly_add(r, r, &res);
+    // the product with the secret vector
+    smaugt_secure_clear(&res, sizeof(res));
 }
 
 /*************************************************
@@ -165,8 +187,7 @@ void matrix_vec_mult_add(polyvec *r, const polyvec a[SMAUGT_K],
         vec_vec_mult(&r->vec[i], &at, b);
         for (j = 0; j < SMAUGT_N; ++j)
             r->vec[i].coeffs[j] =
-                (uint16_t)((uint32_t)(uint16_t)r->vec[i].coeffs[j]
-                           << SMAUGT_MODULUS_16_LOG_Q);
+                shl16(r->vec[i].coeffs[j], SMAUGT_MODULUS_16_LOG_Q);
     }
 }
 
@@ -196,9 +217,10 @@ void matrix_vec_mult_sub(polyvec *r, const polyvec a[SMAUGT_K],
         memset(&res, 0, sizeof(poly));
         vec_vec_mult(&res, &al, b);
         for (j = 0; j < SMAUGT_N; ++j)
-            res.coeffs[j] = (uint16_t)((uint32_t)(uint16_t)res.coeffs[j]
-                                      << SMAUGT_MODULUS_16_LOG_Q);
+            res.coeffs[j] = shl16(res.coeffs[j], SMAUGT_MODULUS_16_LOG_Q);
 
         poly_sub(&r->vec[i], &r->vec[i], &res);
     }
+    // the product with the secret vector
+    smaugt_secure_clear(&res, sizeof(res));
 }

@@ -44,7 +44,7 @@ void unpack_enck(public_key *pk, const uint8_t *input) {
  * Arguments:   - uint8_t *output: pointer to output byte array
  *              - const secret_key *sk: pointer to input private key
  *
- * Specification: Implements @[KS X 123456, Algorithm 16, PackDecK]
+ * Specification: Implements @[KS X 123456, Algorithm 16, PackDeck]
  **************************************************/
 void pack_deck(uint8_t *output, const secret_key *sk) {
     for (size_t i = 0; i < SMAUGT_K; ++i)

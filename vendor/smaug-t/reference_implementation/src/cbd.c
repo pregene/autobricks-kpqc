@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "cbd.h"
+#include "ct.h"
 
 #if SMAUGT_MODE == SMAUGT_MODE1 || SMAUGT_MODE == SMAUGT_MODET
 #define load24_littleendian SMAUGT_NAMESPACE(load24_littleendian)
@@ -29,8 +30,7 @@ static uint32_t load24_littleendian(const uint8_t x[3]) {
 #define sp_cbd1 SMAUGT_NAMESPACE(sp_cbd1)
 static void sp_cbd1(poly *r, const uint8_t buf[SMAUGT_CBDSEED_BYTES]) {
     unsigned int i, j;
-    uint32_t t, d, s;
-    int16_t a;
+    uint32_t t, d, s, nz;
 
     for (i = 0; i < SMAUGT_N / 8; i++) {
         t = load24_littleendian(buf + 3 * i);
@@ -39,9 +39,14 @@ static void sp_cbd1(poly *r, const uint8_t buf[SMAUGT_CBDSEED_BYTES]) {
         s = (t >> 2) & 0x00249249;
 
         for (j = 0; j < 8; j++) {
-            a = (d >> (3 * j)) & 0x1;
+            // 0, or the sign +-1, selected by a mask that goes through the
+            // value barrier. A product with the bit gives the same value,
+            // but clang turns it into a conditional jump on the bit on
+            // targets without a conditional move (ct.h): which coefficients
+            // of r are nonzero is secret.
+            nz = ct_value_barrier_u32(0u - ((d >> (3 * j)) & 0x1));
             r->coeffs[8 * i + j] =
-                a * (((((s >> (3 * j)) & 0x1) - 1) ^ -2) | 1);
+                (int16_t)(nz & (((((s >> (3 * j)) & 0x1) - 1) ^ -2) | 1));
         }
     }
 }
@@ -118,8 +123,7 @@ static void cbd(poly *r, const uint8_t buf[SMAUGT_CBDSEED_BYTES]) {
 #define sp_cbd2 SMAUGT_NAMESPACE(sp_cbd2)
 static void sp_cbd2(poly *r, const uint8_t buf[SMAUGT_CBDSEED_BYTES]) {
     unsigned int i, j;
-    uint32_t t, s, d;
-    int16_t a;
+    uint32_t t, s, d, nz;
 
     for (i = 0; i < SMAUGT_N / 8; i++) {
         t = load32_littleendian(buf + 4 * i);
@@ -128,9 +132,10 @@ static void sp_cbd2(poly *r, const uint8_t buf[SMAUGT_CBDSEED_BYTES]) {
         d &= (t >> 2) & 0x11111111;
         s = (t >> 3) & 0x11111111;
         for (j = 0; j < 8; j++) {
-            a = (d >> (4 * j)) & 0x1;
+            // a mask through the value barrier, as in sp_cbd1
+            nz = ct_value_barrier_u32(0u - ((d >> (4 * j)) & 0x1));
             r->coeffs[8 * i + j] =
-                a * (((((s >> (4 * j)) & 0x1) - 1) ^ -2) | 1);
+                (int16_t)(nz & (((((s >> (4 * j)) & 0x1) - 1) ^ -2) | 1));
         }
     }
 }

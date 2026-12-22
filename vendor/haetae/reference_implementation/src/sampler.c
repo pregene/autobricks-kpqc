@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 
 #include "sampler.h"
+#include "ct.h"
 #include "fixpoint.h"
+#include "secure_clear.h"
 #include "symmetric.h"
 
 #include <stdint.h>
@@ -20,7 +22,7 @@
  * Returns number of sampled coefficients. Can be smaller than len if not enough
  * random bytes were given.
  *
- * Specification: Implements @[KS X 123456, Algorithm 7, RejUniform]
+ * Specification: Implements @[Algorithm 9, RejUniform]
  **************************************************/
 unsigned int rej_uniform(int32_t *a, unsigned int len, const uint8_t *buf,
                          unsigned int buflen) {
@@ -53,7 +55,7 @@ unsigned int rej_uniform(int32_t *a, unsigned int len, const uint8_t *buf,
  * Returns number of sampled coefficients. Can be smaller than len if not enough
  * random bytes were given.
  *
- * Specification: Implements @[KS X 123456, Algorithm 10, RejEta]
+ * Specification: Implements @[Algorithm 12, RejEta]
  **************************************************/
 static int32_t mod3(uint8_t t) {
   int32_t r;
@@ -119,90 +121,328 @@ unsigned int rej_eta(int32_t *a, unsigned int len, const uint8_t *buf,
   return ctr;
 }
 
-static uint64_t approx_exp(const uint64_t x) {
-  int64_t result;
-  result = -0x0000B6C6340925AELL;
-  result = ((smulh48(result, x) + (1LL << 2)) >> 3) + 0x0000B4BD4DF85227LL;
-  result = ((smulh48(result, x) + (1LL << 2)) >> 3) - 0x0000887F727491E2LL;
-  result = ((smulh48(result, x) + (1LL << 1)) >> 2) + 0x0000AAAA643C7E8DLL;
-  result = ((smulh48(result, x) + (1LL << 1)) >> 2) - 0x0000AAAAA98179E6LL;
-  result = ((smulh48(result, x) + 1LL) >> 1) + 0x0000FFFFFFFB2E7ALL;
-  result = ((smulh48(result, x) + 1LL) >> 1) - 0x0000FFFFFFFFF85FLL;
-  result = ((smulh48(result, x))) + 0x0000FFFFFFFFFFFCLL;
-  return result;
+/*
+ * GALACTICS [Rossi23]: degree-10 polynomial P(z) for exp(-z), z = xi/2^48.
+ *
+ * The constant term c_0 is lifted by +1 unit (2^{-48}) to enforce the ceiling
+ * condition P_c(z) ≥ exp(-z) everywhere.
+ *
+ * GALACTICS rational coefficients  c_k = integer * 2^{exponent}:
+ *   c_0  =                1 * 2^0     (= 1 exactly)
+ *   c_1  = -140737488355325 * 2^{-47}
+ *   c_2  =  140737488354861 * 2^{-48}
+ *   c_3  =   -5864062013275 * 2^{-45}
+ *   c_4  =   93824990983603 * 2^{-51}
+ *   c_5  =  -75059957176683 * 2^{-53}
+ *   c_6  =   50039335827767 * 2^{-55}
+ *   c_7  = -114346678051053 * 2^{-59}
+ *   c_8  =   56962476261175 * 2^{-61}
+ *   c_9  =  -24365119391573 * 2^{-63}
+ *   c_10 =   14645656383309 * 2^{-66}
+ *
+ * Integer coefficients c_k^int = ceil(c_k * 2^48):
+ *   c_0^int  = 281474976710657  [GALACTICS-C: 2^48+1; lifted by +1]
+ *   c_1^int  =-281474976710650  [exact]
+ *   c_2^int  = 140737488354861  [exact]
+ *   c_3^int  = -46912496106200  [exact]
+ *   c_4^int  =  11728123872951  [ceil(11728123872950.375)]
+ *   c_5^int  =  -2345623661771  [ceil(-2345623661771.344)]
+ *   c_6^int  =    390932311155  [ceil(390932311154.430)]
+ *   c_7^int  =    -55833338892  [ceil(-55833338892.116)]
+ *   c_8^int  =      6953427278  [ceil(6953427277.975)]
+ *   c_9^int  =      -743564434  [ceil(-743564434.557)]
+ *   c_10^int =        55868746  [ceil(55868745.359)]
+ */
+static uint64_t approx_exp(const uint64_t xi) {
+  int64_t r = INT64_C(55868746);                 /* c_10^int */
+  r = smulh48(r, xi) - INT64_C(743564434);       /* c_9^int  */
+  r = smulh48(r, xi) + INT64_C(6953427278);      /* c_8^int  */
+  r = smulh48(r, xi) - INT64_C(55833338892);     /* c_7^int  */
+  r = smulh48(r, xi) + INT64_C(390932311155);    /* c_6^int  */
+  r = smulh48(r, xi) - INT64_C(2345623661771);   /* c_5^int  */
+  r = smulh48(r, xi) + INT64_C(11728123872951);  /* c_4^int  */
+  r = smulh48(r, xi) - INT64_C(46912496106200);  /* c_3^int  */
+  r = smulh48(r, xi) + INT64_C(140737488354861); /* c_2^int  */
+  r = smulh48(r, xi) - INT64_C(281474976710650); /* c_1^int  */
+  r = smulh48(r, xi) + INT64_C(281474976710657); /* c_0^int  */
+  return (uint64_t)r;
 }
 
-#define CDTLEN 64
-static const uint32_t CDT[CDTLEN] = {
-    3266,  6520,  9748,  12938, 16079, 19159, 22168, 25096, 27934, 30674, 33309,
-    35833, 38241, 40531, 42698, 44742, 46663, 48460, 50135, 51690, 53128, 54454,
-    55670, 56781, 57794, 58712, 59541, 60287, 60956, 61554, 62085, 62556, 62972,
-    63337, 63657, 63936, 64178, 64388, 64569, 64724, 64857, 64970, 65066, 65148,
-    65216, 65273, 65321, 65361, 65394, 65422, 65444, 65463, 65478, 65490, 65500,
-    65508, 65514, 65519, 65523, 65527, 65529, 65531, 65533, 65534};
+#define CDTLEN 166
+#define CDTHILEN 76
+
+/*
+ * 83-bit CDT for D_{Z,16} half-Gaussian: rho(k) = exp(-k^2/512), k >= 0
+ *
+ * CDT83[k] is close to floor(CDF(k) * 2^83), where
+ * CDF(k) = sum_{j=0}^{k} rho(j)/Z_half. The entries are optimized (dynamic
+ * programming) to minimize the Renyi divergence of order 511 from the
+ * half-Gaussian: R_511 - 1 = 2^-80.53
+ *
+ * Z_half = sum_{k=0}^{inf} exp(-k^2/512) = 20.5530...
+ *
+ * Split: CDT83_HI[k] = CDT83[k] >> 64 (upper 19 bits)
+ *
+ *        CDT83_LO[k] = CDT83[k] & 0xFFFFFFFFFFFFFFFF (lower 64 bits)
+ */
+
+static const uint32_t CDT83_HI[CDTHILEN] = {
+    UINT32_C(0x063a5), UINT32_C(0x0c718), UINT32_C(0x129f6), UINT32_C(0x18bdf),
+    UINT32_C(0x1ec73), UINT32_C(0x24b59), UINT32_C(0x2a83a), UINT32_C(0x302c6),
+    UINT32_C(0x35ab6), UINT32_C(0x3afc7), UINT32_C(0x401be), UINT32_C(0x4506a),
+    UINT32_C(0x49ba1), UINT32_C(0x4e343), UINT32_C(0x52736), UINT32_C(0x5676c),
+    UINT32_C(0x5a3dc), UINT32_C(0x5dc86), UINT32_C(0x61172), UINT32_C(0x642ad),
+    UINT32_C(0x6704c), UINT32_C(0x69a68), UINT32_C(0x6c120), UINT32_C(0x6e496),
+    UINT32_C(0x704ef), UINT32_C(0x72255), UINT32_C(0x73cf1), UINT32_C(0x754f0),
+    UINT32_C(0x76a7c), UINT32_C(0x77dc4), UINT32_C(0x78ef2), UINT32_C(0x79e32),
+    UINT32_C(0x7abaf), UINT32_C(0x7b78f), UINT32_C(0x7c1fb), UINT32_C(0x7cb17),
+    UINT32_C(0x7d304), UINT32_C(0x7d9e4), UINT32_C(0x7dfd4), UINT32_C(0x7e4f0),
+    UINT32_C(0x7e950), UINT32_C(0x7ed0d), UINT32_C(0x7f03b), UINT32_C(0x7f2ec),
+    UINT32_C(0x7f531), UINT32_C(0x7f71a), UINT32_C(0x7f8b3), UINT32_C(0x7fa08),
+    UINT32_C(0x7fb24), UINT32_C(0x7fc0e), UINT32_C(0x7fccf), UINT32_C(0x7fd6e),
+    UINT32_C(0x7fdf0), UINT32_C(0x7fe5a), UINT32_C(0x7feaf), UINT32_C(0x7fef5),
+    UINT32_C(0x7ff2c), UINT32_C(0x7ff59), UINT32_C(0x7ff7d), UINT32_C(0x7ff99),
+    UINT32_C(0x7ffb0), UINT32_C(0x7ffc2), UINT32_C(0x7ffd0), UINT32_C(0x7ffdb),
+    UINT32_C(0x7ffe3), UINT32_C(0x7ffea), UINT32_C(0x7ffef), UINT32_C(0x7fff3),
+    UINT32_C(0x7fff6), UINT32_C(0x7fff8), UINT32_C(0x7fffa), UINT32_C(0x7fffb),
+    UINT32_C(0x7fffd), UINT32_C(0x7fffd), UINT32_C(0x7fffe), UINT32_C(0x7fffe),
+};
+
+static const uint64_t CDT83_LO[CDTLEN] = {
+    UINT64_C(0x0aa572bc88db1e28), UINT64_C(0x4f3820e69064b2ee),
+    UINT64_C(0xd68dc44dd1418704), UINT64_C(0x6587a04d9b97b1dd),
+    UINT64_C(0x9b843ce0a65d0050), UINT64_C(0x02b62cb869003e7d),
+    UINT64_C(0x0d44f194f8bf43c6), UINT64_C(0xfaa0c7acb211b4db),
+    UINT64_C(0xa11387f7f524be80), UINT64_C(0x18526ca6f2ceb77f),
+    UINT64_C(0x42a01a906b7dad17), UINT64_C(0x32e5337a1966b9a7),
+    UINT64_C(0x6f00f7ac9735f58a), UINT64_C(0x0e6c48f40642ba60),
+    UINT64_C(0xb6192fa1afb5e4ec), UINT64_C(0x7339dba8ffc2fcf5),
+    UINT64_C(0x7746cbe1ac90c9eb), UINT64_C(0xb83004341d78466f),
+    UINT64_C(0x781dcca572bb3d8a), UINT64_C(0xb880376cc82a5384),
+    UINT64_C(0x9c68a5c477dfecb9), UINT64_C(0xbe45ceb02a25fef3),
+    UINT64_C(0x7d1a8ccd208dbaa1), UINT64_C(0x452c002b9085e7db),
+    UINT64_C(0xd7ef361c5551378d), UINT64_C(0x96b4ff49d9e5a8bb),
+    UINT64_C(0xd337c94ede732d83), UINT64_C(0x28c75b8d3fe83c38),
+    UINT64_C(0xe05d7bd130fe20e0), UINT64_C(0x6170e60b76d85108),
+    UINT64_C(0xb0e59892414901ff), UINT64_C(0xff05cf70b911f3de),
+    UINT64_C(0x4501460fdfd508c9), UINT64_C(0xf20b1303a2a54906),
+    UINT64_C(0xa7d3badbeb04b20c), UINT64_C(0x05ce666b741b666d),
+    UINT64_C(0x826e689fded20430), UINT64_C(0x5155d1354fcf6ff6),
+    UINT64_C(0x55469226a1d318f6), UINT64_C(0x1c8d3820cfa9cabc),
+    UINT64_C(0xe68d83bbf700fc40), UINT64_C(0xb1152d8944042803),
+    UINT64_C(0x4c1e741aabe53700), UINT64_C(0x72b94c56e0f9a967),
+    UINT64_C(0xe7e5a80a79e4539c), UINT64_C(0x9641c5d11feb4d12),
+    UINT64_C(0xb18b71598b73dde0), UINT64_C(0xd9112fb5a7904d7e),
+    UINT64_C(0x3a4f57cbefabc820), UINT64_C(0xb314025fd5022976),
+    UINT64_C(0xf2a2b228aab1981b), UINT64_C(0x996ce1e60378cd98),
+    UINT64_C(0x570ec64b38e3ca90), UINT64_C(0x0657269615dcd7c6),
+    UINT64_C(0xc7360038bdc85312), UINT64_C(0x167fa02a57a8ae1a),
+    UINT64_C(0xe380fab2ea9b2bef), UINT64_C(0xa36e6abd6509b5a2),
+    UINT64_C(0x62bfcf1d6ba81c37), UINT64_C(0xd4946e8bf96caa93),
+    UINT64_C(0x603e6262ea8cda2d), UINT64_C(0x2d18c8b333ae9203),
+    UINT64_C(0x2ccdedb5a7718d61), UINT64_C(0x24333ecab8497c0a),
+    UINT64_C(0xb2e06eb33bf2b7d9), UINT64_C(0x59a5f6c550dfe7e2),
+    UINT64_C(0x800548f3927f906e), UINT64_C(0x78cac146b573bc40),
+    UINT64_C(0x85e6dadec4b6aff1), UINT64_C(0xdba17dfa17def8ec),
+    UINT64_C(0xa33f84d06ce20a93), UINT64_C(0xfd2fe967c5186746),
+    UINT64_C(0x02d37ecd7e9b180f), UINT64_C(0xc7efafa8bd33f0bb),
+    UINT64_C(0x5bda826341e791cc), UINT64_C(0xca6c1c6ce045599f),
+    UINT64_C(0x1cc02c0faa9a526e), UINT64_C(0x59d002901a4a4e52),
+    UINT64_C(0x86ecbd139ce07540), UINT64_C(0xa81f9f15ffb47f4c),
+    UINT64_C(0xc075b17481687af0), UINT64_C(0xd23ad13e68301c65),
+    UINT64_C(0xdf27955fae1c84cb), UINT64_C(0xe884cdb07368c266),
+    UINT64_C(0xef46d4f897fc83f6), UINT64_C(0xf4227e46663ec049),
+    UINT64_C(0xf79d091c1b5aff07), UINT64_C(0xfa183c533c3890a6),
+    UINT64_C(0xfbdb8a602066b0f2), UINT64_C(0xfd1af06df3db86b7),
+    UINT64_C(0xfdfc1a818587e2aa), UINT64_C(0xfe9a37a348ac2a93),
+    UINT64_C(0xff08d0797970dbfe), UINT64_C(0xff55df73fd7a00bc),
+    UINT64_C(0xff8b5aa573bca5ce), UINT64_C(0xffb053c109f51681),
+    UINT64_C(0xffc9c9bd39a036ec), UINT64_C(0xffdb40bd4ee1f846),
+    UINT64_C(0xffe72fa859b20a4a), UINT64_C(0xffef4edda93d266d),
+    UINT64_C(0xfff4d07a9fb0d4e0), UINT64_C(0xfff88868ef31b1cc),
+    UINT64_C(0xfffb08c16a3f5f0c), UINT64_C(0xfffcb5d30be5cabf),
+    UINT64_C(0xfffdd43465d95fe6), UINT64_C(0xfffe929a538ad2fa),
+    UINT64_C(0xffff10b1c2119732), UINT64_C(0xffff63df8795a2c9),
+    UINT64_C(0xffff9a87a0a9f2af), UINT64_C(0xffffbe4df6f0f4a9),
+    UINT64_C(0xffffd5a10f204910), UINT64_C(0xffffe4c6f1668b32),
+    UINT64_C(0xffffee939680bfaf), UINT64_C(0xfffff4e4216290db),
+    UINT64_C(0xfffff8f1c044613e), UINT64_C(0xfffffb892dc2b174),
+    UINT64_C(0xfffffd2fb4188608), UINT64_C(0xfffffe3bc0a56eba),
+    UINT64_C(0xfffffee523b218c6), UINT64_C(0xffffff4fc31097e3),
+    UINT64_C(0xffffff929d76dbeb), UINT64_C(0xffffffbc5e7c0350),
+    UINT64_C(0xffffffd6586c6684), UINT64_C(0xffffffe6716865f7),
+    UINT64_C(0xfffffff0613c76e2), UINT64_C(0xfffffff67d62ab64),
+    UINT64_C(0xfffffffa3b6664c0), UINT64_C(0xfffffffc83e13d66),
+    UINT64_C(0xfffffffde713ef71), UINT64_C(0xfffffffebe18936f),
+    UINT64_C(0xffffffff3fbfc997), UINT64_C(0xffffffff8d9fa29a),
+    UINT64_C(0xffffffffbc372590), UINT64_C(0xffffffffd7fb7dfd),
+    UINT64_C(0xffffffffe87747f9), UINT64_C(0xfffffffff2368b89),
+    UINT64_C(0xfffffffff7f44d88), UINT64_C(0xfffffffffb52a49b),
+    UINT64_C(0xfffffffffd4a9ffb), UINT64_C(0xfffffffffe700579),
+    UINT64_C(0xffffffffff1a287f), UINT64_C(0xffffffffff7c6f06),
+    UINT64_C(0xffffffffffb4fa99), UINT64_C(0xffffffffffd56300),
+    UINT64_C(0xffffffffffe7e364), UINT64_C(0xfffffffffff268d7),
+    UINT64_C(0xfffffffffff85e8e), UINT64_C(0xfffffffffffbbb6f),
+    UINT64_C(0xfffffffffffd9f49), UINT64_C(0xfffffffffffeae2c),
+    UINT64_C(0xffffffffffff453d), UINT64_C(0xffffffffffff9928),
+    UINT64_C(0xffffffffffffc797), UINT64_C(0xffffffffffffe12f),
+    UINT64_C(0xffffffffffffef3c), UINT64_C(0xfffffffffffff6eb),
+    UINT64_C(0xfffffffffffffb1b), UINT64_C(0xfffffffffffffd60),
+    UINT64_C(0xfffffffffffffe9a), UINT64_C(0xffffffffffffff43),
+    UINT64_C(0xffffffffffffff9e), UINT64_C(0xffffffffffffffce),
+    UINT64_C(0xffffffffffffffe7), UINT64_C(0xfffffffffffffff4),
+    UINT64_C(0xfffffffffffffffb), UINT64_C(0xfffffffffffffffe),
+};
 
 /*************************************************
- * Name:        sample_gauss16
+ * Name:        sample_gauss83
  *
- * Description: sample gauss using 16 bits integer
+ * Description: sample gauss using 83 bits integer (CDT with 83-bit precision):
+ *              returns the number of CDT entries smaller than or equal to
+ *              the 83-bit random input
  *
- * Arguments:   - const uint64_t rand16: input 16 bits integer
+ * Arguments:   - const uint64_t rand_lo: lower 64 bits of 83-bit random input
+ *              - const uint32_t rand_hi: upper 19 bits of 83-bit random input
  *
- * Specification: Implements @[KS X 123456, Algorithm 15, SampleGauss16]
+ * Returns:     non-negative integer x sampled from D_{Z,16} half-distribution
+ *
+ * The function has two forms with the same output. Targets with 32-bit words
+ * use the second one; HAETAE_CDT_WORD32 selects it on any target, for tests.
+ *
+ * Specification: Implements @[Algorithm 17, SampleGauss83]
  **************************************************/
-static uint64_t sample_gauss16(const uint64_t rand16) {
+#if UINTPTR_MAX <= UINT32_MAX || defined(HAETAE_CDT_WORD32)
+#define CDT_WORD32
+#endif
+
+#ifndef CDT_WORD32
+static uint64_t sample_gauss83(const uint64_t rand_lo, const uint32_t rand_hi) {
   unsigned int i;
-  uint64_t r = 0;
-  for (i = 0; i < CDTLEN; i++) {
-    r += (((uint64_t)CDT[i] - rand16) >> 63) & 1;
+  uint64_t c = 0; // c = #{i : rnd < CDT[i]};  output = #{i : CDT[i] <= rnd}
+  uint64_t d = 0;
+
+  // rnd < CDT[i] iff rand_hi - borrow < CDT83_HI[i], where borrow is that of
+  // the low words
+  for (i = 0; i < CDTHILEN; i++) {
+    uint64_t borrow = (CDT83_LO[i] > rand_lo);
+    uint64_t hi_diff = (uint64_t)rand_hi - CDT83_HI[i] - borrow;
+    c += hi_diff >> 63;
   }
-  return r;
+
+  // the upper bits of the remaining entries are 2^19 - 1 >= rand_hi: all of
+  // them exceed rnd if rand_hi < 2^19 - 1, and those with a borrow otherwise
+  for (i = CDTHILEN; i < CDTLEN; i++) {
+    d += (CDT83_LO[i] > rand_lo);
+  }
+  const uint64_t lt = ((uint64_t)rand_hi - UINT64_C(0x7ffff)) >> 63;
+  const uint64_t eq = (((uint64_t)rand_hi ^ UINT64_C(0x7ffff)) - 1) >> 63;
+  c += ((0 - lt) & (CDTLEN - CDTHILEN)) | ((0 - eq) & d);
+
+  return CDTLEN - c;
 }
+#else
+// Form for 32-bit words. A compiler for such a target builds the 64-bit
+// comparison CDT83_LO[i] > rand_lo of the form above from two 32-bit
+// comparisons, and gcc for 32-bit x86 joins them with a conditional jump on
+// the upper words: a branch on the random input at every entry. Here the
+// 83-bit values are split into limbs of 28, 28 and 27 bits, and each borrow
+// is bit 31 of a 32-bit difference, so there is no comparison that a compiler
+// could turn into a jump.
+#define CDT_LIMB_MASK ((UINT32_C(1) << 28) - 1)
+
+// 1 if r2 * 2^56 + r1 * 2^28 + r0 < hi * 2^64 + lo, else 0, for r0, r1 < 2^28,
+// r2 < 2^27 and hi < 2^19
+static inline uint32_t cdt_lt(const uint32_t r0, const uint32_t r1,
+                              const uint32_t r2, const uint64_t lo,
+                              const uint32_t hi) {
+  const uint32_t c0 = (uint32_t)lo & CDT_LIMB_MASK;
+  const uint32_t c1 = (uint32_t)(lo >> 28) & CDT_LIMB_MASK;
+  const uint32_t c2 = (uint32_t)(lo >> 56) | (hi << 8);
+  // all limbs are below 2^28: bit 31 of a difference is its borrow
+  const uint32_t b0 = (r0 - c0) >> 31;
+  const uint32_t b1 = (r1 - c1 - b0) >> 31;
+  return (r2 - c2 - b1) >> 31;
+}
+
+static uint64_t sample_gauss83(const uint64_t rand_lo, const uint32_t rand_hi) {
+  unsigned int i;
+  uint32_t c = 0; // c = #{i : rnd < CDT[i]};  output = #{i : CDT[i] <= rnd}
+  // The limbs of rnd go through the value barrier: a compiler that knows that
+  // both operands of a difference are below 2^28 may rewrite its bit 31 as a
+  // comparison.
+  const uint32_t r0 = (uint32_t)ct_value_barrier_u64(rand_lo & CDT_LIMB_MASK);
+  const uint32_t r1 =
+      (uint32_t)ct_value_barrier_u64((rand_lo >> 28) & CDT_LIMB_MASK);
+  const uint32_t r2 = (uint32_t)ct_value_barrier_u64((rand_lo >> 56) |
+                                                     ((uint64_t)rand_hi << 8));
+
+  for (i = 0; i < CDTHILEN; i++) {
+    c += cdt_lt(r0, r1, r2, CDT83_LO[i], CDT83_HI[i]);
+  }
+  // the upper bits of the remaining entries are 2^19 - 1
+  for (i = CDTHILEN; i < CDTLEN; i++) {
+    c += cdt_lt(r0, r1, r2, CDT83_LO[i], UINT32_C(0x7ffff));
+  }
+
+  return CDTLEN - c;
+}
+#endif
 
 /*************************************************
  * Name:        sample_gauss_sigma76
  *
  * Description: sample gauss with sigma 76
  *
- * Arguments:   - uint64_t *r: pointer to output integer
- *              - fp96_76 *sqr: pointer to output fixed point
+ * Arguments:   - fp96_76 *r: pointer to output fixed point (the sample
+ *                            itself, 76 fractional bits)
+ *              - fp96_76 *sqr: pointer to output fixed point (its square)
  *              - const uint8_t rand[]: pointer to input integer
  *
- * Specification: Implements @[KS X 123456, Algorithm 14, SampleGaussSigma76]
+ * Specification: Implements @[Algorithm 16, SampleGaussSigma76]
  **************************************************/
-#define GAUSS_RAND (72 + 16 + 48)
-#define GAUSS_RAND_BYTES ((GAUSS_RAND + 7) / 8) // 17
-static int sample_gauss_sigma76(uint64_t *r, fp96_76 *sqr,
+#define GAUSS_RAND (72 + 83 + 48)
+#define GAUSS_RAND_BYTES ((GAUSS_RAND + 7) / 8) // 26
+static int sample_gauss_sigma76(fp96_76 *r, fp96_76 *sqr,
                                 const uint8_t rand[GAUSS_RAND_BYTES]) {
-  const uint64_t rand_gauss16 = rand[0] | (((uint64_t)rand[1]) << 8);
+  // rand[0..10]:  83-bit CDT random (rand_gauss83)
+  // rand[11..16]: 48-bit rejection random (rand_rej)
+  // rand[17..25]: 72-bit y noise
+  const uint64_t rand_gauss83_lo =
+      rand[0] | (((uint64_t)rand[1]) << 8) | (((uint64_t)rand[2]) << 16) |
+      (((uint64_t)rand[3]) << 24) | (((uint64_t)rand[4]) << 32) |
+      (((uint64_t)rand[5]) << 40) | (((uint64_t)rand[6]) << 48) |
+      (((uint64_t)rand[7]) << 56);
+  const uint32_t rand_gauss83_hi =
+      (rand[8] | (((uint32_t)rand[9]) << 8) | (((uint32_t)rand[10]) << 16)) &
+      UINT32_C(0x7FFFF); // mask to 19 bits
   const uint64_t rand_rej =
-      rand[2] | (((uint64_t)rand[3]) << 8) | (((uint64_t)rand[4]) << 16) |
-      (((uint64_t)rand[5]) << 24) | (((uint64_t)rand[6]) << 32) |
-      (((uint64_t)rand[7]) << 40);
+      rand[11] | (((uint64_t)rand[12]) << 8) | (((uint64_t)rand[13]) << 16) |
+      (((uint64_t)rand[14]) << 24) | (((uint64_t)rand[15]) << 32) |
+      (((uint64_t)rand[16]) << 40);
   uint64_t x, exp_in;
   fp96_76 y;
 
   // sample x
-  x = sample_gauss16(rand_gauss16);
+  x = sample_gauss83(rand_gauss83_lo, rand_gauss83_hi);
 
   // y := append x to y
   // leave 16 bit for carries
-  y.limb48[0] = rand[8] | ((uint64_t)rand[9] << 8) |
-                ((uint64_t)rand[10] << 16) | ((uint64_t)rand[11] << 24) |
-                ((uint64_t)rand[12] << 32) | ((uint64_t)rand[13] << 40);
-  y.limb48[1] = rand[14] | ((uint64_t)rand[15] << 8) |
-                ((uint64_t)rand[16] << 16) | (x << 24);
+  y.limb48[0] = rand[17] | ((uint64_t)rand[18] << 8) |
+                ((uint64_t)rand[19] << 16) | ((uint64_t)rand[20] << 24) |
+                ((uint64_t)rand[21] << 32) | ((uint64_t)rand[22] << 40);
+  y.limb48[1] = rand[23] | ((uint64_t)rand[24] << 8) |
+                ((uint64_t)rand[25] << 16) | (x << 24);
 
-  // r := round y
-  *r = (y.limb48[0] >> 15) ^ (y.limb48[1] << 33);
-  *r += 1; // rounding
-  *r >>= 1;
+  // r := y, the full value (76 fractional bits); the hyperball scaling and
+  // the zero test use it directly
+  *r = y;
+  const uint64_t ynz = y.limb48[0] | y.limb48[1];
 
   // sqr := y*y
   fixpoint_square(sqr, &y);
 
   // sqr[1] = y^2 >> (76+48)                // 34 bit
-  // sqr[0] = (y^2 >> 76) & ((1UL<<48)-1)   // 48 bit
+  // sqr[0] = (y^2 >> 76) & ((UINT64_C(1)<<48)-1)   // 48 bit
   // exp_in := sqr - ((x*x) << 68)
   exp_in = sqr->limb48[1] - ((x * x) << (68 - 48));
   exp_in <<= 20;
@@ -210,13 +450,21 @@ static int sample_gauss_sigma76(uint64_t *r, fp96_76 *sqr,
   exp_in += 1; // rounding
   exp_in >>= 1;
 
-  return ((((int64_t)(rand_rej ^
-                      (rand_rej & 1)) // set lowest bit to zero in order to
-                                      // use it for rejection if sample==0
-            - (int64_t)approx_exp(exp_in)) >>
-           63) // reject with prob 1-approx_exp(exp_in)
-          & (((*r | -*r) >> 63) | rand_rej)) &
-         1; // if the sample is zero, clear the return value with prob 1/2
+  // all ones to keep the candidate: reject with prob 1-approx_exp(exp_in).
+  // The lowest bit of rand_rej is set to zero in order to use it for
+  // rejection if sample==0. The mask passes through the value barrier: clang
+  // for 32-bit x86 without a conditional move turned the 64-bit comparison
+  // into a jump around the second condition.
+  const uint64_t keep =
+      ct_value_barrier_u64((uint64_t)(((int64_t)(rand_rej ^ (rand_rej & 1)) -
+                                       (int64_t)approx_exp(exp_in)) >>
+                                      63));
+  // if the sample is zero, clear the return value with prob 1/2
+  const int accepted = (int)(keep & (((ynz | -ynz) >> 63) | rand_rej) & 1);
+
+  // y is the candidate (also in *r, which the caller owns)
+  haetae_secure_clear(&y, sizeof(y));
+  return accepted;
 }
 
 /*************************************************
@@ -224,26 +472,30 @@ static int sample_gauss_sigma76(uint64_t *r, fp96_76 *sqr,
  *
  * Description: sample gauss using smaple_gauss_sigma76
  *
- * Arguments:   - uint64_t *r: pointer to output integer array
+ * Arguments:   - fp96_76 *r: pointer to output fixed point array
  *              - fp96_76 *sqsum: pointer to output fixed point
  *              - const uint8_t *buf: pointer to input byte array
  *              - size_t buflen: length of input byte array
  *              - size_t len: max length of samples
  *              - int dont_write_last: flag
  *
- * Specification: Implements @[KS X 123456, Algorithm 13, SampleGauss]
+ * Specification: Implements @[Algorithm 15, SampleGauss]
  **************************************************/
-int sample_gauss(uint64_t *r, fp96_76 *sqsum, const uint8_t *buf, size_t buflen,
+int sample_gauss(fp96_76 *r, fp96_76 *sqsum, const uint8_t *buf, size_t buflen,
                  size_t len, int dont_write_last) {
   const uint8_t *pos = buf;
   fp96_76 sqr;
-  size_t bytecnt = buflen, coefcnt = 0, cnt = 0;
+  size_t bytecnt = buflen, coefcnt = 0;
   int accepted;
-  uint64_t dummy;
+  fp96_76 dummy;
 
   while (coefcnt < len) {
     if (bytecnt < GAUSS_RAND_BYTES) {
       renormalize(sqsum);
+      // the square of the last candidate, and the candidate dropped by
+      // dont_write_last
+      haetae_secure_clear(&sqr, sizeof(sqr));
+      haetae_secure_clear(&dummy, sizeof(dummy));
       return coefcnt;
     }
 
@@ -252,7 +504,6 @@ int sample_gauss(uint64_t *r, fp96_76 *sqsum, const uint8_t *buf, size_t buflen,
     } else {
       accepted = sample_gauss_sigma76(&r[coefcnt], &sqr, pos);
     }
-    cnt += 1;
     coefcnt += accepted;
     pos += GAUSS_RAND_BYTES;
     bytecnt -= GAUSS_RAND_BYTES;
@@ -262,6 +513,8 @@ int sample_gauss(uint64_t *r, fp96_76 *sqsum, const uint8_t *buf, size_t buflen,
   }
 
   renormalize(sqsum);
+  haetae_secure_clear(&sqr, sizeof(sqr));
+  haetae_secure_clear(&dummy, sizeof(dummy));
   return len;
 }
 
@@ -270,19 +523,19 @@ int sample_gauss(uint64_t *r, fp96_76 *sqsum, const uint8_t *buf, size_t buflen,
  *
  * Description: sample gauss
  *
- * Arguments:   - uint64_t *r: pointer to output integer array
+ * Arguments:   - fp96_76 *r: pointer to output fixed point array
  *              - uint8_t *signs: pointer to output byte array
  *              - fp96_76 *sqsum: pointer to output fixed point
  *              - const uint8_t seed[]: pointer to input seed
  *              - uint16_t nonce: input nonce
  *              - size_t len: number of samples
  *
- * Specification: Implements @[KS X 123456, Algorithm 12, SampleGaussN]
+ * Specification: Implements @[Algorithm 14, SampleGaussN]
  **************************************************/
 #define POLY_HYPERBALL_BUFLEN (GAUSS_RAND_BYTES * HAETAE_N)
 #define POLY_HYPERBALL_NBLOCKS                                                 \
   ((POLY_HYPERBALL_BUFLEN + STREAM256_BLOCKBYTES - 1) / STREAM256_BLOCKBYTES)
-void sample_gauss_N(uint64_t *r, uint8_t *signs, fp96_76 *sqsum,
+void sample_gauss_N(fp96_76 *r, uint8_t *signs, fp96_76 *sqsum,
                     const uint8_t seed[HAETAE_CRHBYTES], uint16_t nonce,
                     size_t len) {
   uint8_t buf[POLY_HYPERBALL_NBLOCKS * STREAM256_BLOCKBYTES];
@@ -308,4 +561,6 @@ void sample_gauss_N(uint64_t *r, uint8_t *signs, fp96_76 *sqsum,
                             len % HAETAE_N);
     firstflag = 0;
   }
+  haetae_secure_clear(buf, sizeof(buf));
+  haetae_secure_clear(&state, sizeof(state));
 }

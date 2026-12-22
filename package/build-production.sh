@@ -31,6 +31,11 @@ if [ "$mode" = release ] && [ -s "$out/evidence/status.txt" ]; then
     echo "Release source is dirty" >&2
     exit 1
 fi
+if [ "$mode" = release ] || [ -n "${KPQC_ARCHIVES:-}" ]; then
+    : "${KPQC_ARCHIVES:?Set KPQC_ARCHIVES to the pinned source archive directory}"
+    python3 scripts/verify-vendor.py > "$out/evidence/vendor.txt"
+    python3 scripts/test-vendor-rejections.py >> "$out/evidence/vendor.txt"
+fi
 printf '%s\n' "$mode" > "$out/evidence/mode.txt"
 sha256sum Cargo.toml Cargo.lock VERSION build.rs .cargo/config.toml benchmark/bm_kpqc.c \
     > "$out/evidence/sources.sha256"

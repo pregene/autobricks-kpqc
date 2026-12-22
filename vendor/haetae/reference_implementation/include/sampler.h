@@ -15,8 +15,12 @@ unsigned int rej_uniform(int32_t *a, unsigned int len, const uint8_t *buf,
 unsigned int rej_eta(int32_t *a, unsigned int len, const uint8_t *buf,
                      unsigned int buflen);
 
+#define sample_gauss HAETAE_NAMESPACE(sample_gauss)
+int sample_gauss(fp96_76 *r, fp96_76 *sqsum, const uint8_t *buf, size_t buflen,
+                 size_t len, int dont_write_last);
+
 #define sample_gauss_N HAETAE_NAMESPACE(sample_gauss_N)
-void sample_gauss_N(uint64_t *r, uint8_t *signs, fp96_76 *sqsum,
+void sample_gauss_N(fp96_76 *r, uint8_t *signs, fp96_76 *sqsum,
                     const uint8_t seed[HAETAE_CRHBYTES], uint16_t nonce,
                     size_t len);
 

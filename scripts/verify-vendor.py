@@ -3,6 +3,8 @@
 import hashlib
 import json
 import os
+import shutil
+import stat
 import subprocess
 import tempfile
 import zipfile
@@ -25,6 +27,10 @@ def digest(path):
 
 
 def inventory():
+    require(manifest["schema_version"] == 3, "manifest version")
+    for m in components:
+        require(m.get("specification") and m["archive_url"].startswith("https://")
+                and (m.get("upstream_head") or m.get("distribution_version")), m["name"])
     profiles = {p for m in components for p in m["enabled_profiles"]}
     paths = {p for m in components for p in Path(m["vector_path"]).rglob("*.rsp")}
     require(len(components) == 4 and len(paths) == len(profiles) == 16, "profile set")
@@ -42,6 +48,46 @@ def inventory():
     print("[TC-015][INVENTORY] PASS profiles=16 cases=1600", flush=True)
 
 
+def extract_reference(source, extracted, m):
+    # GitHub ZIPs store shared NTRU+ files and directories as link text.
+    # Materialize only direct references to the matching 768 member.
+    github = m["name"] == "NTRU+"
+    prefix = ""
+    if github:
+        prefix = f'ntruplus-{m["upstream_head"]}/'
+    elif "distribution_version" in m:
+        prefix = f'{m["name"]}-{m["distribution_version"]}/'
+    links = []
+    for entry in source.infolist():
+        if entry.is_dir():
+            continue
+        require(entry.filename.startswith(prefix), entry.filename)
+        name = Path(entry.filename.removeprefix(prefix))
+        require(not name.is_absolute() and ".." not in name.parts, entry.filename)
+        if github:
+            if name.parts[0] == "Reference_Implementation":
+                name = name.relative_to("Reference_Implementation")
+                require(name.parts[0] in ("NTRU+768", "NTRU+864", "NTRU+1152"), name)
+            elif name.parts[0] != "KAT" and name != Path("LICENSE"):
+                continue
+        target = extracted / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if stat.S_ISLNK(entry.external_attr >> 16):
+            require(github and len(name.parts) == 2
+                    and name.parts[0] in ("NTRU+864", "NTRU+1152")
+                    and source.read(entry) == f"../NTRU+768/{name.name}".encode(), name)
+            links.append((extracted / "NTRU+768" / name.name, target))
+            continue
+        with target.open("xb") as output:
+            output.write(source.read(entry))
+    for origin, target in links:
+        require(origin.exists() and not target.exists(), str(target))
+        if origin.is_dir():
+            shutil.copytree(origin, target)
+        else:
+            shutil.copyfile(origin, target)
+
+
 def verify(m, tmp):
     root = Path(m["source_path"])
     archive = Path(archives) / m["archive"]
@@ -49,18 +95,7 @@ def verify(m, tmp):
     extracted = tmp / root
     extracted.mkdir(parents=True)
     with zipfile.ZipFile(archive) as source:
-        prefix = ""
-        if "distribution_version" in m:
-            prefix = f'{m["name"]}-{m["distribution_version"]}/'
-        for entry in source.infolist():
-            if entry.is_dir():
-                continue
-            name = Path(entry.filename.removeprefix(prefix))
-            require(not name.is_absolute() and ".." not in name.parts, entry.filename)
-            target = extracted / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with target.open("xb") as output:
-                output.write(source.read(entry))
+        extract_reference(source, extracted, m)
     for patch in m["local_patches"]:
         subprocess.run(["patch", "--quiet", "--batch", "--forward", "--fuzz=0",
                         "--no-backup-if-mismatch", "-p1", "-i", ROOT / patch],
@@ -76,7 +111,8 @@ def verify(m, tmp):
     for src, dest in zip(notices, m["license_files"], strict=True):
         require((extracted / src).read_bytes().replace(b"\r\n", b"\n") ==
                 Path(dest).read_bytes(), dest)
-    print(f'[TC-014][PASS] {m["name"]} revision={m["upstream_head"]} files={len(actual)}')
+    revision = m.get("upstream_head") or m["distribution_version"]
+    print(f'[TC-014][PASS] {m["name"]} revision={revision} files={len(actual)}')
 
 
 print("TEST CATEGORY: VENDOR PROVENANCE AND RESPONSE INVENTORY", flush=True)

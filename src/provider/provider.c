@@ -36,6 +36,7 @@ enum operation_kind { SIGNATURE, KEM };
 struct profile {
     const char *name;
     const char *oid;
+    const char *signature_oid;
     enum operation_kind kind;
     int security_bits;
     size_t (*public_key_bytes)(void);
@@ -160,7 +161,7 @@ static void *new_generation(struct provider_context *provider,
 
 #define SIGNATURE_PROFILE(FAMILY, PROFILE_NAME, LABEL, BITS, OID)              \
     static const struct profile profile_##FAMILY##_##PROFILE_NAME = {          \
-        LABEL, OID, SIGNATURE, BITS,                                           \
+        LABEL, OID, SIGNATURE_OID_##FAMILY(PROFILE_NAME, OID), SIGNATURE, BITS, \
         kpqc_##FAMILY##_##PROFILE_NAME##_public_key_bytes,                    \
         kpqc_##FAMILY##_##PROFILE_NAME##_private_key_bytes,                   \
         kpqc_##FAMILY##_##PROFILE_NAME##_signature_bytes, NULL,               \
@@ -171,7 +172,7 @@ static void *new_generation(struct provider_context *provider,
 
 #define KEM_PROFILE(FAMILY, PROFILE_NAME, LABEL, BITS, OID)                    \
     static const struct profile profile_##FAMILY##_##PROFILE_NAME = {          \
-        LABEL, OID, KEM, BITS,                                                 \
+        LABEL, OID, NULL, KEM, BITS,                                           \
         kpqc_##FAMILY##_##PROFILE_NAME##_public_key_bytes,                    \
         kpqc_##FAMILY##_##PROFILE_NAME##_private_key_bytes,                   \
         kpqc_##FAMILY##_##PROFILE_NAME##_ciphertext_bytes,                    \
@@ -631,7 +632,7 @@ static const OSSL_DISPATCH kem_functions[] = {
 #define KEY_ENTRY(F, P, LABEL, BITS, OID) \
     { LABEL ":" OID, PROPERTIES, F##_##P##_keymgmt, LABEL " key management" },
 #define SIG_ENTRY(F, P, LABEL, BITS, OID) \
-    { LABEL ":" OID, PROPERTIES, signature_functions, LABEL " signature" },
+    { LABEL ":" SIGNATURE_OID_##F(P, OID), PROPERTIES, signature_functions, LABEL " signature" },
 #define KEM_ENTRY(F, P, LABEL, BITS, OID) \
     { LABEL ":" OID, PROPERTIES, kem_functions, LABEL " KEM" },
 static const OSSL_ALGORITHM keymgmt[] = {

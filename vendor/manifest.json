@@ -1,7 +1,7 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "vector_inventory": "vendor/vectors.txt",
-  "adopted_at": "2026-12-15",
+  "adopted_at": "2026-12-23",
   "adopted_timezone": "Asia/Seoul",
   "components": [
     {
@@ -12,55 +12,97 @@
       "archive": "AIMer.zip",
       "archive_sha256": "e9a6ad1c16eaaaf7abe6ae9f953b40d9c4addf1adedaca00539077d409682139",
       "source_path": "vendor/aimer",
-      "license_files": ["license/AIMer-LICENSE.txt", "license/AIMer-NOTICE.txt"],
-      "enabled_profiles": ["AIMer-128f", "AIMer-128s", "AIMer-192f", "AIMer-192s", "AIMer-256f", "AIMer-256s"],
+      "license_files": [
+        "license/AIMer-LICENSE.txt",
+        "license/AIMer-NOTICE.txt"
+      ],
+      "enabled_profiles": [
+        "AIMer-128f",
+        "AIMer-128s",
+        "AIMer-192f",
+        "AIMer-192s",
+        "AIMer-256f",
+        "AIMer-256s"
+      ],
       "vector_path": "vendor/aimer/KAT",
-      "local_patches": ["vendor/patches/aimer-kat-warning-cleanup.patch"],
-      "status": "adopted"
+      "local_patches": [
+        "vendor/patches/aimer-kat-warning-cleanup.patch"
+      ],
+      "status": "adopted",
+      "distribution_label": "V3.0 rowpar",
+      "specification": "KS as identified by upstream README",
+      "archive_url": "https://github.com/samsungsds-opensource/AIMer/raw/1453a7c3a76d763b23f6459a50bf815d8eb32dc0/AIMer.zip"
     },
     {
       "name": "HAETAE",
-      "repository": "https://github.com/CryptoLabInc/HAETAE",
-      "branch": "main",
-      "upstream_head": "743c31df48183fc8c8a39a4f50a634da1c4af03a",
       "archive": "HAETAE.zip",
-      "archive_sha256": "9b69afb55ed96a20d9626b3ea729c291f9e4bfd8d880b740fcb30f6955c4ca72",
-      "distribution_version": "1.1.2",
+      "archive_sha256": "337dc78247124081efa27f23ae4fda2379c77367560430a7235f2beaffb83d29",
+      "distribution_version": "1.2.1",
       "source_path": "vendor/haetae",
-      "license_files": ["license/HAETAE-LICENSE.txt"],
-      "enabled_profiles": ["HAETAE-2", "HAETAE-3", "HAETAE-5"],
+      "license_files": [
+        "license/HAETAE-LICENSE.txt"
+      ],
+      "enabled_profiles": [
+        "HAETAE-2",
+        "HAETAE-3",
+        "HAETAE-5"
+      ],
       "vector_path": "vendor/haetae/kat",
-      "local_patches": ["vendor/patches/haetae-warning-cleanup.patch"],
-      "status": "adopted"
+      "local_patches": [],
+      "status": "adopted",
+      "specification": "261204",
+      "source_page": "https://www.kpqc.cryptolab.co.kr/haetae",
+      "archive_url": "https://drive.google.com/uc?export=download&id=1BtAKLJGRyk49aux6gXAV9mQXkIkQE8Ra",
+      "changes": "Updated sampler and secret cleanup"
     },
     {
       "name": "NTRU+",
-      "repository": "https://github.com/ntruplus/reference",
+      "repository": "https://github.com/ntruplus/ntruplus",
       "branch": "main",
-      "upstream_head": "7166f57807899de407458fa46ce8929ac6491903",
+      "upstream_head": "0c648674f33c962bd067db0715cf2111f37916ea",
       "archive": "NTRU+.zip",
-      "archive_sha256": "44fa5b5b6edbb2849322f41e6b0e808874caa9f6efcaa83ba72dce0d47512615",
+      "archive_sha256": "0668a385c1900613874b8401d5b6640af3357d221a8dfb91c65e9b1ddfa12294",
       "source_path": "vendor/ntruplus",
-      "license_files": ["license/NTRUplus-LICENSE.txt"],
-      "enabled_profiles": ["NTRUplus-768", "NTRUplus-864", "NTRUplus-1152"],
+      "license_files": [
+        "license/NTRUplus-LICENSE.txt"
+      ],
+      "enabled_profiles": [
+        "NTRUplus-768",
+        "NTRUplus-864",
+        "NTRUplus-1152"
+      ],
       "vector_path": "vendor/ntruplus/KAT",
-      "local_patches": ["vendor/patches/ntruplus-kat-warning-cleanup.patch"],
-      "status": "adopted"
+      "local_patches": [
+        "vendor/patches/ntruplus-kat-warning-cleanup.patch"
+      ],
+      "status": "adopted",
+      "specification": "2026-07-10",
+      "source_page": "https://www.ntruplus.org/specification",
+      "changes": "Canonical decoding, failure handling and secret cleanup",
+      "archive_url": "https://codeload.github.com/ntruplus/ntruplus/zip/0c648674f33c962bd067db0715cf2111f37916ea"
     },
     {
       "name": "SMAUG-T",
-      "repository": "https://github.com/CryptoLabInc/SMAUG-T",
-      "branch": "main",
-      "upstream_head": "bbc463cd788eae36c6d155cef667ac9dbd9054cd",
       "archive": "SMAUG-T.zip",
-      "archive_sha256": "d7213f1618282cbcb4090abe808a164f9689062f2b65b34fd86496b9923200d7",
-      "distribution_version": "1.1.1",
+      "archive_sha256": "3fc6b6bbf85d9f0bd9b96567bab339f781acd63642f93f2b2090caaced5b0fc9",
+      "distribution_version": "1.2.1",
       "source_path": "vendor/smaug-t",
-      "license_files": ["license/SMAUG-T-LICENSE.txt"],
-      "enabled_profiles": ["SMAUG-T-1", "SMAUG-T-3", "SMAUG-T-5", "SMAUG-T-T"],
+      "license_files": [
+        "license/SMAUG-T-LICENSE.txt"
+      ],
+      "enabled_profiles": [
+        "SMAUG-T-1",
+        "SMAUG-T-3",
+        "SMAUG-T-5",
+        "SMAUG-T-T"
+      ],
       "vector_path": "vendor/smaug-t/kat",
       "local_patches": ["vendor/patches/smaug-t-warning-cleanup.patch"],
-      "status": "adopted"
+      "status": "adopted",
+      "specification": "261204",
+      "source_page": "https://www.kpqc.cryptolab.co.kr/smaug-t",
+      "archive_url": "https://drive.google.com/uc?export=download&id=18luzoxVdVBA_RlfPC21BdKTYJz3zJn7N",
+      "changes": "Implementation corrections, entropy failure handling and secret cleanup"
     }
   ]
 }

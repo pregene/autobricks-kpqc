@@ -6,6 +6,7 @@
 #include "hwt.h"
 #include "pack.h"
 #include "poly.h"
+#include "secure_clear.h"
 
 #include <string.h>
 
@@ -80,6 +81,7 @@ void expand_s(secret_key *sk, const uint8_t seed[SMAUGT_CRYPTO_BYTES]) {
             j += 1;
         } while (hwt(sk->vec[i].coeffs, extseed));
     }
+    smaugt_secure_clear(extseed, sizeof(extseed));
 }
 
 /*************************************************
@@ -96,7 +98,7 @@ void gen_pub_key(public_key *pk, const secret_key *sk,
                  const uint8_t err_seed[SMAUGT_CRYPTO_BYTES]) {
     expand_A(pk->A, pk->seed);
 
-    memset(&(pk->b), 0, sizeof(uint16_t) * SMAUGT_N);
+    memset(&(pk->b), 0, sizeof(uint16_t) * SMAUGT_N * SMAUGT_K);
     // Initialized at addGaussian, Unnecessary
     expand_b(&(pk->b), pk->A, sk, err_seed);
 }

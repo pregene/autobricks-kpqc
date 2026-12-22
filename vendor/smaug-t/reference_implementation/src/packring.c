@@ -272,7 +272,7 @@ void unpack_R2_8(poly *data, const uint8_t *bytes) {
  *              - const poly *data: pointer to input polynomial in Rp
  **************************************************/
 void pack_R2_9(uint8_t *bytes, const poly *data) {
-    memset(bytes, 0, sizeof(uint8_t) * SMAUGT_CTPOLY2_BYTES);
+    memset(bytes, 0, sizeof(uint8_t) * SMAUGT_CTPOLY1_BYTES);
     size_t bytes_idx = 0;
     size_t i;
     for (size_t data_idx = 0; data_idx < SMAUGT_N; data_idx += 8) {

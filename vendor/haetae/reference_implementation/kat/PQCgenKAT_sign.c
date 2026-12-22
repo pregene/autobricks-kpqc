@@ -91,7 +91,7 @@ int main(int argc, const char **argv) {
     randombytes(seed, 48);
     fprintBstr(fp_req, "seed = ", seed, 48);
     mlen = 33 * (i + 1);
-    fprintf(fp_req, "mlen = %lu\n", mlen);
+    fprintf(fp_req, "mlen = %zu\n", mlen);
     randombytes(msg, mlen);
     fprintBstr(fp_req, "msg = ", msg, mlen);
     fprintf(fp_req, "pk =\n");
@@ -128,7 +128,7 @@ int main(int argc, const char **argv) {
     randombytes_init(seed, NULL, 256);
 
     if (FindMarker(fp_req, "mlen = ")) {
-      if (fscanf(fp_req, "%lu", &mlen) != 1) {
+      if (fscanf(fp_req, "%zu", &mlen) != 1) {
         printf("ERROR: unable to read 'mlen' from <%s>\n", fn_req);
         return KAT_DATA_ERROR;
       }
@@ -136,7 +136,7 @@ int main(int argc, const char **argv) {
       printf("ERROR: unable to read 'mlen' from <%s>\n", fn_req);
       return KAT_DATA_ERROR;
     }
-    fprintf(fp_rsp, "mlen = %lu\n", mlen);
+    fprintf(fp_rsp, "mlen = %zu\n", mlen);
 
     m = (unsigned char *)calloc(mlen, sizeof(unsigned char));
     sig = (unsigned char *)calloc(HAETAE_CRYPTO_BYTES, sizeof(unsigned char));
@@ -187,7 +187,7 @@ int main(int argc, const char **argv) {
       return KAT_CRYPTO_FAILURE;
     }
 
-    fprintf(fp_rsp, "siglen = %lu\n", siglen);
+    fprintf(fp_rsp, "siglen = %zu\n", siglen);
     fprintBstr(fp_rsp, "sig = ", sig, siglen);
     fprintf(fp_rsp, "\n");
 

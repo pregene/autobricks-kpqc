@@ -2,6 +2,7 @@
 
 #include "hwt.h"
 #include "fips202.h"
+#include "secure_clear.h"
 
 /*************************************************
  * Name:        load16_littleendian
@@ -96,6 +97,11 @@ int hwt(int16_t *res, const uint8_t *seed) {
     shake256_squeeze(buf, SMAUGT_HWTSEEDBYTES, &state);
     load16_littleendian(rand, SMAUGT_HWTSEEDBYTES / 2, buf);
     if (rej_sample_mod(si, rand)) {
+        smaugt_secure_clear(si, sizeof(si));
+        smaugt_secure_clear(rand, sizeof(rand));
+        smaugt_secure_clear(sign, sizeof(sign));
+        smaugt_secure_clear(buf, sizeof(buf));
+        smaugt_secure_clear(&state, sizeof(state));
         return -1;
     }
 
@@ -117,5 +123,10 @@ int hwt(int16_t *res, const uint8_t *seed) {
               0x02) -
              1);
     }
+    smaugt_secure_clear(si, sizeof(si));
+    smaugt_secure_clear(rand, sizeof(rand));
+    smaugt_secure_clear(sign, sizeof(sign));
+    smaugt_secure_clear(buf, sizeof(buf));
+    smaugt_secure_clear(&state, sizeof(state));
     return 0;
 }

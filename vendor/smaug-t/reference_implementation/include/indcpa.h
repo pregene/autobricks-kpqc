@@ -21,10 +21,10 @@ void indcpa_keypair(uint8_t pk[SMAUGT_PUBLICKEY_BYTES],
                     uint8_t sk[SMAUGT_PKE_SECRETKEY_BYTES],
                     const uint8_t seed[SMAUGT_CRYPTO_BYTES]);
 
-void indcpa_enc(uint8_t ctxt[SMAUGT_CIPHERTEXT_BYTES],
-                const uint8_t pk[SMAUGT_PUBLICKEY_BYTES],
-                const uint8_t mu[SMAUGT_MSG_BYTES],
-                const uint8_t seed[SMAUGT_DELTA_BYTES]);
+int indcpa_enc(uint8_t ctxt[SMAUGT_CIPHERTEXT_BYTES],
+               const uint8_t pk[SMAUGT_PUBLICKEY_BYTES],
+               const uint8_t mu[SMAUGT_MSG_BYTES],
+               const uint8_t seed[SMAUGT_DELTA_BYTES]);
 
 void indcpa_dec(uint8_t mu[SMAUGT_MSG_BYTES],
                 const uint8_t sk[SMAUGT_PKE_SECRETKEY_BYTES],

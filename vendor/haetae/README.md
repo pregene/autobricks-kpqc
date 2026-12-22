@@ -8,6 +8,15 @@ HAETAE is a module lattice-based signature scheme for shorter and easily maskabl
 
 Please refer to [Reference Implementation README](reference_implementation/README.md).
 
+## Known Answer Tests
+
+`kat/` holds the Known Answer Test (KAT) files of every parameter set, and
+`kat/SHA256SUMS` their SHA-256. `./kat.sh check` builds the reference
+implementation from source and checks that it reproduces these files byte for
+byte. It needs CMake, a C compiler and the OpenSSL development files (the KAT
+generator draws its randomness with AES-256 in counter mode, as in NIST's
+`PQCgenKAT`).
+
 ## License
 
 The codes and the specifications are under the MIT license.

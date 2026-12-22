@@ -9,7 +9,7 @@
 #include <string.h>
 
 #define SCALE_BITS 10
-#define SCALE (1u << SCALE_BITS)
+#define SCALE (UINT32_C(1) << SCALE_BITS)
 
 #if HAETAE_MODE == HAETAE_MODE2
 #define M_H 13
@@ -522,7 +522,7 @@ static uint16_t symbol_hb_z1[SCALE] = {
  * Arguments:   - uint8_t *buf: pointer to output buffer
  *              - const int32_t *h: pointer to polynomial vector h
  *
- * Specification: Implements @[KS X 123456, Algorithm 38, EncodeH]
+ * Specification: Implements @[Algorithm 44, EncodeH]
  **************************************************/
 uint16_t encode_h(uint8_t *buf, const int32_t *h) {
   size_t size_encoded;
@@ -546,6 +546,11 @@ uint16_t encode_h(uint8_t *buf, const int32_t *h) {
     // map the upper likely part of symbols next to the lower part
     // to have a dense and compact distribution:
     tmp = (tmp > (H_CUT + OFFSET_H)) ? tmp - OFFSET_H : tmp;
+    // a value outside the alphabet (not produced by signing, where h is
+    // reduced first) would index past the table
+    if (tmp >= M_H) {
+      return 0;
+    }
     s = (uint8_t)tmp;
 
     RansEncPutSymbol(&rans, &ptr, &esyms_h[s]);
@@ -570,9 +575,12 @@ uint16_t encode_h(uint8_t *buf, const int32_t *h) {
  * Arguments:   - int32_t *h: pointer to polynomial vector h
  *              - uint8_t *buf: pointer to output buffer
  *
- * Specification: Implements @[KS X 123456, Algorithm 39, DecodeH]
+ * Specification: Implements @[Algorithm 45, DecodeH]
  **************************************************/
 uint16_t decode_h(int32_t *h, const uint8_t *buf, uint16_t size_in) {
+  if (size_in < 4) {
+    return 1; // too short for the initial rANS state
+  }
   size_t size_used;
   RansState rans;
   size_t size_h = HAETAE_N * HAETAE_K;
@@ -581,7 +589,7 @@ uint16_t decode_h(int32_t *h, const uint8_t *buf, uint16_t size_in) {
   const uint8_t *buf_start = buf;
   const uint8_t *buf_end = buf + size_in;
 
-  if (RansDecInit(&rans, (uint8_t **)&buf)) {
+  if (RansDecInit(&rans, &buf)) {
     return 1; // corrupted initial state
   }
 
@@ -593,8 +601,7 @@ uint16_t decode_h(int32_t *h, const uint8_t *buf, uint16_t size_in) {
     }
     tmp = (H_CUT < tmp) ? (tmp + OFFSET_H) : tmp;
     h[i] = tmp;
-    RansDecAdvanceSymbol(&rans, (uint8_t **)&buf, buf_end, &dsyms_h[s],
-                         SCALE_BITS);
+    RansDecAdvanceSymbol(&rans, &buf, buf_end, &dsyms_h[s], SCALE_BITS);
   }
 
   if (RansDecVerify(&rans)) {
@@ -616,7 +623,7 @@ uint16_t decode_h(int32_t *h, const uint8_t *buf, uint16_t size_in) {
  * Arguments:   - uint8_t *buf: pointer to output buffer
  *              - const int32_t *hb_z1: pointer to polynomial vector
  *
- * Specification: Implements @[KS X 123456, Algorithm 40, EncodeHBz1]
+ * Specification: Implements @[Algorithm 46, EncodeHBz1]
  **************************************************/
 uint16_t encode_hb_z1(uint8_t *buf, const int32_t *hb_z1) {
   size_t size_encoded;
@@ -661,9 +668,12 @@ uint16_t encode_hb_z1(uint8_t *buf, const int32_t *hb_z1) {
  * Arguments:   - int32_t *hb_z1: pointer to polynomial vector HighBits(z1)
  *              - uint8_t *buf: pointer to output buffer
  *
- * Specification: Implements @[KS X 123456, Algorithm 41, DecodeHBz1]
+ * Specification: Implements @[Algorithm 47, DecodeHBz1]
  **************************************************/
 uint16_t decode_hb_z1(int32_t *hb_z1, const uint8_t *buf, uint16_t size_in) {
+  if (size_in < 4) {
+    return 1; // too short for the initial rANS state
+  }
   size_t size_used;
   RansState rans;
   size_t size_hb_z1 = HAETAE_N * HAETAE_L;
@@ -672,7 +682,7 @@ uint16_t decode_hb_z1(int32_t *hb_z1, const uint8_t *buf, uint16_t size_in) {
   const uint8_t *buf_start = buf;
   const uint8_t *buf_end = buf + size_in;
 
-  if (RansDecInit(&rans, (uint8_t **)&buf)) {
+  if (RansDecInit(&rans, &buf)) {
     return 1; // corrupted initial state
   }
 
@@ -684,8 +694,7 @@ uint16_t decode_hb_z1(int32_t *hb_z1, const uint8_t *buf, uint16_t size_in) {
     }
     // from positive to centered representation:
     hb_z1[i] = tmp - OFFSET_HB_Z1;
-    RansDecAdvanceSymbol(&rans, (uint8_t **)&buf, buf_end, &dsyms_hb_z1[s],
-                         SCALE_BITS);
+    RansDecAdvanceSymbol(&rans, &buf, buf_end, &dsyms_hb_z1[s], SCALE_BITS);
   }
 
   if (RansDecVerify(&rans)) {

@@ -20,6 +20,7 @@ echo "TEST CATEGORY: TC-046 PACKAGED PROVIDER"
 cp "build/$root.tar.gz" "$work/archive.tar.gz"
 python3 scripts/verify-release-archive.py "$work/archive.tar.gz" package/manifest.json \
     "$owner/$library" "$owner/bm-kpqc"
+LD_LIBRARY_PATH="$lib35" scripts/test-release-signature.sh "$prefix35/bin/openssl" "build/$root.tar.gz"
 python3 scripts/test-archive-rejections.py "$work/archive.tar.gz" package/manifest.json \
     "$owner/$library" "$owner/bm-kpqc"
 tar --no-same-owner -xzf "$work/archive.tar.gz" -C "$work"

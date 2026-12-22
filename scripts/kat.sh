@@ -76,7 +76,7 @@ do
     mkdir -p "$profile_dir"
     cc -std=c11 -O2 -Wall -Wextra -Werror -I"$root" \
         "$root/kat/PQCgenKAT_kem.c" "$root/kat/aes.c" "$root/kat/rng.c" \
-        "$root/kem.c" "$root/poly.c" "$root/ntt.c" "$root/symmetric.c" \
+        "$root/kem.c" "$root/poly.c" "$root/symmetric.c" \
         "$root/fips202/fips202.c" -o "$profile_dir/kat"
     (cd "$profile_dir" && ./kat >/dev/null)
     expected=$(find "vendor/ntruplus/KAT/NTRU+$profile" -name '*.rsp' -type f)

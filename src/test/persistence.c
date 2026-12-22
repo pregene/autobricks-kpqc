@@ -56,6 +56,20 @@ static EVP_PKEY *decode(const unsigned char *buf, size_t n, int selection, const
     return key;
 }
 
+/* TC-051. Replay the same truncation offsets for each DER input. */
+static void check_truncations(const unsigned char *data, size_t length, int selection,
+                              const unsigned char *pass)
+{
+    unsigned state = 109;
+    CHECK(length > 1);
+    for (int i = 0; i < 32; ++i) {
+        state = state * 1664525u + 1013904223u;
+        size_t n = 1 + state % (length - 1);
+        CHECK(!decode(data, n, selection, "DER", pass));
+        ERR_clear_error();
+    }
+}
+
 static void check_encoding(EVP_PKEY *key, const struct entry *entry, const char *format)
 {
     unsigned char pass[32], *pub = NULL, *priv = NULL, *again = NULL;
@@ -71,6 +85,9 @@ static void check_encoding(EVP_PKEY *key, const struct entry *entry, const char 
     an = 0;
     CHECK(encode(key, EVP_PKEY_KEYPAIR, format, "AES-256-CBC", pass, &priv, &sn));
     if (!strcmp(format, "DER")) {
+        check_truncations(pub, pn, EVP_PKEY_PUBLIC_KEY, NULL);
+        check_truncations(priv, sn, EVP_PKEY_KEYPAIR, pass);
+        printf("[TC-051][PASS] profile=%s seed=109 DER truncations=64\n", current);
         const unsigned char *p = priv;
         X509_SIG *container = d2i_X509_SIG(NULL, &p, (long)sn);
         CHECK(container && p == priv + sn);

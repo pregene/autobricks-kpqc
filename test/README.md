@@ -48,5 +48,12 @@
 | TC-044 | Verify binary traffic in both directions for all three ML-DSA profiles. | [Acceptance cases](../TESTCASE.md#tc-044--ml-dsa-bidirectional-application-messages) |
 | TC-045 | Prove production/test provider build and activation separation. | [Acceptance cases](../TESTCASE.md#productiontest-provider-boundary) |
 | TC-046 | Validate production-only package inventory and extracted artifacts. | [Acceptance cases](../TESTCASE.md#productiontest-provider-boundary) |
+| TC-047 | NTRU+ canonical encoding and output clearing. | [1.0.9 cases](../TESTCASE.md#version-109-acceptance) |
+| TC-048 | HAETAE signature separation and reissuance. | [1.0.9 cases](../TESTCASE.md#version-109-acceptance) |
+| TC-049 | SMAUG-T entropy and interoperability. | [1.0.9 cases](../TESTCASE.md#version-109-acceptance) |
+| TC-050 | Archive provenance and patch rejection. | [1.0.9 cases](../TESTCASE.md#version-109-acceptance) |
+| TC-051 | Malformed input regression tests. | [1.0.9 cases](../TESTCASE.md#version-109-acceptance) |
+| TC-052 | Detached inventory signatures. | [1.0.9 cases](../TESTCASE.md#version-109-acceptance) |
+| TC-053 | Bidirectional credential and operation compatibility. | [1.0.9 cases](../TESTCASE.md#version-109-acceptance) |
 
-[TESTCASE.md](../TESTCASE.md) defines the current acceptance criteria for all 46 cases.
+[TESTCASE.md](../TESTCASE.md) defines the current acceptance criteria for all 53 cases.

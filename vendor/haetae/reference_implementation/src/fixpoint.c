@@ -7,14 +7,14 @@
 #include <stdlib.h>
 
 static void __cneg(fp96_76 *x, const uint8_t sign) {
-  x->limb48[0] ^= (-(int64_t)sign) & ((1ULL << 48) - 1);
+  x->limb48[0] ^= (-(int64_t)sign) & ((UINT64_C(1) << 48) - 1);
   x->limb48[1] ^= -(int64_t)sign;
   x->limb48[0] += sign;
   renormalize(x);
 }
 
 static void __copy_cneg(fp96_76 *y, const fp96_76 *x, const uint8_t sign) {
-  y->limb48[0] = ((-(int64_t)sign) & ((1ULL << 48) - 1)) ^ x->limb48[0];
+  y->limb48[0] = ((-(int64_t)sign) & ((UINT64_C(1) << 48) - 1)) ^ x->limb48[0];
   ;
   y->limb48[1] = x->limb48[1] ^ (-(int64_t)sign);
   y->limb48[0] += sign;
@@ -34,13 +34,13 @@ static void fixpoint_mul(fp96_76 *xy, const fp96_76 *x, const fp96_76 *y) {
   mulacc48(&xy->limb48[0], x->limb48[1], y->limb48[0]);
 
   // shift right by 28, rounding
-  xy->limb48[0] += 1UL << 27;
+  xy->limb48[0] += UINT64_C(1) << 27;
   xy->limb48[0] >>= 28;
-  xy->limb48[0] += (xy->limb48[1] << 20) & ((1ULL << 48) - 1);
+  xy->limb48[0] += (xy->limb48[1] << 20) & ((UINT64_C(1) << 48) - 1);
   xy->limb48[1] >>= 28;
 
   mul64(tmp, x->limb48[1], y->limb48[1]);
-  xy->limb48[0] += (tmp[0] << 20) & ((1ULL << 48) - 1);
+  xy->limb48[0] += (tmp[0] << 20) & ((UINT64_C(1) << 48) - 1);
   xy->limb48[1] += (tmp[0] >> 28) + (tmp[1] << 36);
 
   renormalize(xy);
@@ -54,24 +54,66 @@ static void fixpoint_unsigned_signed_mul(fp96_76 *xy, const fp96_76 *y) {
   __copy_cneg(xy, &z, sign);
 }
 
-static void fixpoint_sub(fp96_76 *xminy, const fp96_76 *x, const fp96_76 *y) {
-  fp96_76 yneg;
-  __copy_cneg(&yneg, y, 1);
-  fixpoint_add(xminy, x, &yneg);
-}
-
 static void fixpoint_sub_from_threehalves(fp96_76 *x) {
   __cneg(x, 1);
-  x->limb48[1] += 3ULL << 27; // left shift by 28 would be "3"
+  x->limb48[1] += UINT64_C(3) << 27; // left shift by 28 would be "3"
   renormalize(x);
 }
 
+/*************************************************
+ * Name:        fixpoint_square
+ *
+ * Description: square of a fixed point value. The two intermediate right
+ *              shifts truncate, on purpose: the squares of the Gaussian
+ *              samples (sample_gauss_sigma76) are computed with this
+ *              function, so rounding here would change the outputs. The
+ *              rounded variant is fixpoint_square_rnd, used by the Newton
+ *              iteration only.
+ *
+ * Arguments:   - fp96_76 *sqx: pointer to output fixed point
+ *              - const fp96_76 *x: pointer to input fixed point
+ **************************************************/
 void fixpoint_square(fp96_76 *sqx, const fp96_76 *x) {
   uint64_t tmp[2];
   sq48(&sqx->limb48[0], x->limb48[0]);
 
+  // shift right by 48, truncating
+  sqx->limb48[0] >>= 48;
+  sqx->limb48[0] += sqx->limb48[1];
+
+  // mul
+  mul48(tmp, x->limb48[0], x->limb48[1]);
+  sqx->limb48[0] += tmp[0] << 1;
+  sqx->limb48[1] = tmp[1] << 1;
+
+  // shift right by 28, truncating
+  sqx->limb48[0] >>= 28;
+  sqx->limb48[0] += (sqx->limb48[1] << 20) & ((UINT64_C(1) << 48) - 1);
+  sqx->limb48[1] >>= 28;
+
+  sq64(tmp, x->limb48[1]);
+  sqx->limb48[0] += (tmp[0] << 20) & ((UINT64_C(1) << 48) - 1);
+  sqx->limb48[1] += (tmp[0] >> 28) + (tmp[1] << 36);
+
+  renormalize(sqx);
+}
+
+/*************************************************
+ * Name:        fixpoint_square_rnd
+ *
+ * Description: square of a fixed point value, with the two intermediate
+ *              right shifts rounded instead of truncated (fixpoint_square
+ *              truncates)
+ *
+ * Arguments:   - fp96_76 *sqx: pointer to output fixed point
+ *              - const fp96_76 *x: pointer to input fixed point
+ **************************************************/
+static void fixpoint_square_rnd(fp96_76 *sqx, const fp96_76 *x) {
+  uint64_t tmp[2];
+  sq48(&sqx->limb48[0], x->limb48[0]);
+
   // shift right by 48, rounding
-  // sqx->limb48[0] += 1ULL << 47;
+  sqx->limb48[0] += UINT64_C(1) << 47;
   sqx->limb48[0] >>= 48;
   sqx->limb48[0] += sqx->limb48[1];
 
@@ -81,63 +123,68 @@ void fixpoint_square(fp96_76 *sqx, const fp96_76 *x) {
   sqx->limb48[1] = tmp[1] << 1;
 
   // shift right by 28, rounding
-  // sqx->limb48[0] += 1ULL << 27;
+  sqx->limb48[0] += UINT64_C(1) << 27;
   sqx->limb48[0] >>= 28;
-  sqx->limb48[0] += (sqx->limb48[1] << 20) & ((1ULL << 48) - 1);
+  sqx->limb48[0] += (sqx->limb48[1] << 20) & ((UINT64_C(1) << 48) - 1);
   sqx->limb48[1] >>= 28;
 
   sq64(tmp, x->limb48[1]);
-  sqx->limb48[0] += (tmp[0] << 20) & ((1ULL << 48) - 1);
+  sqx->limb48[0] += (tmp[0] << 20) & ((UINT64_C(1) << 48) - 1);
   sqx->limb48[1] += (tmp[0] >> 28) + (tmp[1] << 36);
 
   renormalize(sqx);
 }
 
-// start_cube = hex(round(2^64/(sqrt((K + L)*N + 2)^3)))
-// start_times_threehalfs = hex(round(2^64 * 2/(3 * sqrt((K + L)*N + 2))))
+// invsqrt_start = hex(round(2^76 * sqrt(2^INVSQRT_SHIFT / ((K + L)*N + 2)))),
+// the starting value of the rescaled Newton iteration
 #if HAETAE_MODE == HAETAE_MODE2
-const fp96_76 start_cube = {.limb48 = {0x770077e2e41aULL, 0x1162ULL}};
-const fp96_76 start_times_threehalves = {
-    .limb48 = {0x693861ad937bULL, 0x9caa56ULL}};
+static const fp96_76 invsqrt_start = {
+    .limb48 = {UINT64_C(0x1a0823cc4a40), UINT64_C(0xd0e31de)}};
 #elif HAETAE_MODE == HAETAE_MODE3
-const fp96_76 start_cube = {.limb48 = {0x1a2935cfae68ULL, 0x978ULL}};
-const fp96_76 start_times_threehalves = {
-    .limb48 = {0x7ad215218533ULL, 0x7ff1c9ULL}};
+static const fp96_76 invsqrt_start = {
+    .limb48 = {UINT64_C(0xcdae3040dde9), UINT64_C(0x1552f6e9)}};
 #elif HAETAE_MODE == HAETAE_MODE5
-const fp96_76 start_cube = {.limb48 = {0x700ff3e8890dULL, 0x702ULL}};
-const fp96_76 start_times_threehalves = {
-    .limb48 = {0x5768588eed31ULL, 0x73bd40ULL}};
+static const fp96_76 invsqrt_start = {
+    .limb48 = {UINT64_C(0xe6b96d27883d), UINT64_C(0x134a3563)}};
 #endif
 
-// implements Newton's method
-void fixpoint_newton_invsqrt(fp96_76 *invsqrtx, const fp96_76 *xhalf) {
-  fp96_76 tmp, tmp2;
-  fixpoint_mul(&tmp, xhalf, &start_cube); // definitely two positive values
-  fixpoint_sub(invsqrtx, &start_times_threehalves,
-               &tmp); // first Newton iteration done, might be negative (very
-                      // improbable)
+/*************************************************
+ * Name:        fixpoint_newton_invsqrt_scaled
+ *
+ * Description: rescaled Newton iteration for the inverse square root:
+ *              computes w = 2^(INVSQRT_SHIFT / 2) / sqrt(x). The iteration
+ *              runs on xs = x / 2^(INVSQRT_SHIFT + 1), so that all iterates
+ *              are close to 1 and every intermediate value keeps about 76
+ *              bits of relative precision.
+ *
+ * Arguments:   - fp96_76 *w: pointer to output fixed point
+ *              - const fp96_76 *x: pointer to input fixed point (normalized)
+ **************************************************/
+void fixpoint_newton_invsqrt_scaled(fp96_76 *w, const fp96_76 *x) {
+  fp96_76 xs, tmp, tmp2;
+  const unsigned int s = INVSQRT_SHIFT + 1;
 
-  for (int i = 0; i < 6; i++) // 6 more iterations
-  {
-    fixpoint_square(&tmp, invsqrtx);      // tmp = y^2, never negative
-    fixpoint_mul(&tmp2, xhalf, &tmp);     // tmp2 = x/2 * y^2, never negative
-    fixpoint_sub_from_threehalves(&tmp2); // tmp = 3/2 - x/2 * y^2
-    fixpoint_unsigned_signed_mul(invsqrtx, &tmp2); // y * (3/2 - x/2 * y^2)
+  // xs = round(x / 2^(INVSQRT_SHIFT + 1)): the halved and rescaled input,
+  // with a single rounding
+  xs.limb48[0] = (x->limb48[0] + (UINT64_C(1) << (s - 1))) >> s;
+  xs.limb48[0] += (x->limb48[1] << (48 - s)) & ((UINT64_C(1) << 48) - 1);
+  xs.limb48[1] = x->limb48[1] >> s;
+  renormalize(&xs);
+
+  *w = invsqrt_start;
+  for (int i = 0; i < 7; i++) {
+    fixpoint_square_rnd(&tmp, w);           // tmp = w^2
+    fixpoint_mul(&tmp2, &xs, &tmp);         // tmp2 = xs * w^2
+    fixpoint_sub_from_threehalves(&tmp2);   // tmp2 = 3/2 - xs * w^2
+    fixpoint_unsigned_signed_mul(w, &tmp2); // w = w * (3/2 - xs * w^2)
   }
 }
 
-int32_t fixpoint_mul_rnd13(const uint64_t x, const fp96_76 *y,
+int32_t fixpoint_mul_rnd13(const fp96_76 *x, const fp96_76 *y,
                            const uint8_t sign) {
   int64_t res;
-  fp96_76 tmp, xx;
-  xx.limb48[1] = x >> 32;
-  xx.limb48[0] = (x & ((1ULL << 32) - 1)) << 16;
-  fixpoint_mul(&tmp, &xx, y);
-  res = (tmp.limb48[1] + (1UL << 14)) >> 15; // rounding
+  fp96_76 tmp;
+  fixpoint_mul(&tmp, x, y);
+  res = (tmp.limb48[1] + (UINT64_C(1) << 14)) >> 15; // rounding
   return (1 - 2 * (int32_t)sign) * res;
-}
-
-void fixpoint_add(fp96_76 *xy, const fp96_76 *x, const fp96_76 *y) {
-  xy->limb48[0] = x->limb48[0] + y->limb48[0];
-  xy->limb48[1] = x->limb48[1] + y->limb48[1];
 }

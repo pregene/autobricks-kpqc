@@ -13,9 +13,6 @@ typedef struct {
   int32_t coeffs[HAETAE_N];
 } polyfix;
 
-#define polyfix_norm2 HAETAE_NAMESPACE(polyfix_norm2)
-double polyfix_norm2(const polyfix *a);
-
 #define polyfix_round HAETAE_NAMESPACE(polyfix_round)
 void polyfix_round(poly *a, const polyfix *b);
 

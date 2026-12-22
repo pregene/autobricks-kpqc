@@ -12,8 +12,8 @@
 void pack_vk(uint8_t vk[HAETAE_CRYPTO_PUBLICKEYBYTES], polyveck *b,
              const uint8_t seed[HAETAE_SEEDBYTES]);
 #define unpack_vk HAETAE_NAMESPACE(unpack_vk)
-void unpack_vk(polyvecl A[HAETAE_K],
-               const uint8_t vk[HAETAE_CRYPTO_PUBLICKEYBYTES]);
+int unpack_vk(polyvecl A[HAETAE_K],
+              const uint8_t vk[HAETAE_CRYPTO_PUBLICKEYBYTES]);
 
 #define pack_sk HAETAE_NAMESPACE(pack_sk)
 void pack_sk(uint8_t sk[HAETAE_CRYPTO_SECRETKEYBYTES],

@@ -145,6 +145,10 @@ def suite():
         issue(leaf, ca, "sign.ext" if signing else "kem.ext", 200 + i)
         verify(leaf, root, ca)
         der = run("x509", "-in", leaf + ".pem", "-outform", "DER")
+        for length in (1, len(der) // 2, len(der) - 1):
+            Path("leaf.der").write_bytes(der[:length])
+            run("x509", "-inform", "DER", "-in", "leaf.der", "-noout", reject=True)
+        print(f"[TC-051][PASS] profile={profile} certificate truncations=3", flush=True)
         Path("leaf.der").write_bytes(der)
         run("x509", "-inform", "DER", "-in", "leaf.der", "-out", "restored.pem")
         check(Path(leaf + ".pem").read_bytes() == Path("restored.pem").read_bytes(),

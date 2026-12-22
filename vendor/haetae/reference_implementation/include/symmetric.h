@@ -10,8 +10,10 @@
 
 typedef keccak_state xof256_state;
 
+#define shake256_absorb_twice HAETAE_NAMESPACE(shake256_absorb_twice)
 void shake256_absorb_twice(keccak_state *state, const uint8_t *in1,
                            size_t in1len, const uint8_t *in2, size_t in2len);
+#define shake256_absorb_thrice HAETAE_NAMESPACE(shake256_absorb_thrice)
 void shake256_absorb_thrice(keccak_state *state, const uint8_t *in1,
                             size_t in1len, const uint8_t *in2, size_t in2len,
                             const uint8_t *in3, size_t in3len);
@@ -32,8 +34,10 @@ void shake256_absorb_thrice(keccak_state *state, const uint8_t *in1,
 typedef keccak_state stream128_state;
 typedef keccak_state stream256_state;
 
+#define shake128_stream_init HAETAE_NAMESPACE(shake128_stream_init)
 void shake128_stream_init(keccak_state *state,
                           const uint8_t seed[HAETAE_SEEDBYTES], uint16_t nonce);
+#define shake256_stream_init HAETAE_NAMESPACE(shake256_stream_init)
 void shake256_stream_init(keccak_state *state,
                           const uint8_t seed[HAETAE_CRHBYTES], uint16_t nonce);
 

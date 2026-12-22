@@ -14,7 +14,20 @@ static int register_profiles(const OSSL_CORE_HANDLE *handle,
         int nid = OBJ_txt2nid(p->oid);
         if (nid == NID_undef || nid != OBJ_sn2nid(p->name))
             return 0;
-        if (p->kind == SIGNATURE && !sigid(handle, p->name, "", p->name))
+        if (p->kind != SIGNATURE)
+            continue;
+        const char *signature_name = p->name;
+        char distinct[64];
+        if (strcmp(p->signature_oid, p->oid)) {
+            int n = snprintf(distinct, sizeof(distinct), "%s-SIG-1.2.1", p->name);
+            if (n < 0 || (size_t)n >= sizeof(distinct) ||
+                !create(handle, p->signature_oid, distinct, distinct) ||
+                OBJ_txt2nid(p->signature_oid) == NID_undef ||
+                OBJ_txt2nid(p->signature_oid) != OBJ_sn2nid(distinct))
+                return 0;
+            signature_name = distinct;
+        }
+        if (!sigid(handle, signature_name, "", p->name))
             return 0;
     }
     return 1;
@@ -46,9 +59,9 @@ static const OSSL_PARAM *signature_gettable(void *ctx, void *prov)
     return params;
 }
 
-static int set_identifier(X509_ALGOR *alg, const struct profile *p)
+static int set_identifier(X509_ALGOR *alg, const char *oid)
 {
-    return X509_ALGOR_set0(alg, OBJ_nid2obj(OBJ_txt2nid(p->oid)), V_ASN1_UNDEF, NULL);
+    return X509_ALGOR_set0(alg, OBJ_nid2obj(OBJ_txt2nid(oid)), V_ASN1_UNDEF, NULL);
 }
 
 static int signature_params(void *ctx, OSSL_PARAM params[])
@@ -61,7 +74,7 @@ static int signature_params(void *ctx, OSSL_PARAM params[])
         return 0;
     X509_ALGOR *alg = X509_ALGOR_new();
     unsigned char *der = NULL;
-    int n = alg && set_identifier(alg, op->key->profile) ? i2d_X509_ALGOR(alg, &der) : 0;
+    int n = alg && set_identifier(alg, op->key->profile->signature_oid) ? i2d_X509_ALGOR(alg, &der) : 0;
     int ok = n > 0 && OSSL_PARAM_set_octet_string(id, der, (size_t)n);
     X509_ALGOR_free(alg);
     OPENSSL_free(der);
@@ -82,7 +95,7 @@ static int encode_public(const struct key *key, unsigned char **der)
 {
     KPQC_SPKI *pub = KPQC_SPKI_new();
     int n = 0;
-    if (pub && set_identifier(pub->algorithm, key->profile) &&
+    if (pub && set_identifier(pub->algorithm, key->profile->oid) &&
         ASN1_BIT_STRING_set(pub->bits, key->public_key, (int)key->public_length)) {
         pub->bits->flags &= ~(ASN1_STRING_FLAG_BITS_LEFT | 7);
         pub->bits->flags |= ASN1_STRING_FLAG_BITS_LEFT;

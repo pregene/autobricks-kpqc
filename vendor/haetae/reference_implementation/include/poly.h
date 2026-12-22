@@ -45,7 +45,7 @@ void poly_challenge(
     poly *c,
     const uint8_t highbits_lsb[HAETAE_POLYVECK_HIGHBITS_PACKEDBYTES +
                                HAETAE_POLYC_PACKEDBYTES],
-    const uint8_t mu[HAETAE_SEEDBYTES]);
+    const uint8_t mu[HAETAE_CRHBYTES]);
 
 #define poly_decomposed_pack HAETAE_NAMESPACE(poly_decomposed_pack)
 void poly_decomposed_pack(uint8_t *buf, const poly *a);

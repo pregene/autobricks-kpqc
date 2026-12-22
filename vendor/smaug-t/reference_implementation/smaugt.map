@@ -1,0 +1,8 @@
+/* Linker version script of the SMAUG-T shared libraries: export only the
+ * names of SMAUG-T (see CMakeLists.txt). */
+{
+  global:
+    smaugt_*;
+  local:
+    *;
+};

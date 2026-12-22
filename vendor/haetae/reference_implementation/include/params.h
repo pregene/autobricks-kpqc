@@ -38,7 +38,7 @@
 #define HAETAE_ALPHA_HINT 512
 #define HAETAE_LOG_ALPHA_HINT 9
 
-#define HAETAE_POLYQ_PACKEDBYTES 480 // 16bits * HAETAE_N / 8bits
+#define HAETAE_POLYQ_PACKEDBYTES 480 // 15bits * HAETAE_N / 8bits
 
 #elif HAETAE_MODE == HAETAE_MODE3
 #define HAETAE_K 3
@@ -60,7 +60,7 @@
 #define HAETAE_ALPHA_HINT 512
 #define HAETAE_LOG_ALPHA_HINT 9
 
-#define HAETAE_POLYQ_PACKEDBYTES 480 // 16bits * HAETAE_N / 8bits
+#define HAETAE_POLYQ_PACKEDBYTES 480 // 15bits * HAETAE_N / 8bits
 
 #elif HAETAE_MODE == HAETAE_MODE5
 #define HAETAE_K 4
@@ -85,6 +85,25 @@
 #define HAETAE_POLYQ_PACKEDBYTES 512 // 16bits * HAETAE_N / 8bits
 
 #endif // HAETAE_MODE
+
+// Key generation accepts a signing key only if its (fixed-point) singular
+// value is at most HAETAE_GAMMA^2 * HAETAE_N - HAETAE_SV_MARGIN. The margin
+// covers the error of the fixed-point computation of the singular value.
+//
+// Where the value comes from: the fixed-point singular value can be below the
+// exact one by up to DELTA = 313, 460, 380 (HAETAE-2, -3, -5), and the
+// rejection sampling needs
+//   HAETAE_TAU * (DELTA - HAETAE_SV_MARGIN) / HAETAE_N
+//     <= floor(B^2) - floor(B'^2) - HAETAE_TAU * HAETAE_GAMMA^2,
+// whose right-hand side is 130.0, 205.2, 118.4. Without a margin the left-hand
+// side is 70.9, 143.8, 190.0, so HAETAE-5 needs one; with 160 it is 110.0.
+// Only 8.4 is left there: recompute the margin whenever the parameters, the
+// FFT or its rounding change.
+#if HAETAE_MODE == HAETAE_MODE5
+#define HAETAE_SV_MARGIN 160
+#else
+#define HAETAE_SV_MARGIN 0
+#endif
 
 #define HAETAE_HALF_ALPHA_HINT (HAETAE_ALPHA_HINT >> 1) // ALPHA / 2
 

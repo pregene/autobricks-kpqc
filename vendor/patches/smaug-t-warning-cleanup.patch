@@ -1,13 +1,3 @@
-diff --git a/vendor/smaug-t/reference_implementation/src/dg.c b/vendor/smaug-t/reference_implementation/src/dg.c
---- a/vendor/smaug-t/reference_implementation/src/dg.c
-+++ b/vendor/smaug-t/reference_implementation/src/dg.c
-@@ -83,2 +83,4 @@
--            op->coeffs[i + k] = (((-sign) ^ op->coeffs[i + k]) + sign)
--                                << SMAUGT_MODULUS_16_LOG_Q;
-+            op->coeffs[i + k] =
-+                (uint16_t)((uint32_t)(uint16_t)(((-sign) ^
-+                           op->coeffs[i + k]) + sign)
-+                           << SMAUGT_MODULUS_16_LOG_Q);
 diff --git a/vendor/smaug-t/reference_implementation/src/hwt.c b/vendor/smaug-t/reference_implementation/src/hwt.c
 --- a/vendor/smaug-t/reference_implementation/src/hwt.c
 +++ b/vendor/smaug-t/reference_implementation/src/hwt.c
@@ -80,19 +70,3 @@ diff --git a/vendor/smaug-t/reference_implementation/src/packring.c b/vendor/sma
 @@ -461 +461 @@
 -void unpack_R2_11(poly *data, const uint8_t bytes[SMAUGT_PKPOLY_BYTES]) {
 +void unpack_R2_11(poly *data, const uint8_t *bytes) {
-diff --git a/vendor/smaug-t/reference_implementation/src/poly.c b/vendor/smaug-t/reference_implementation/src/poly.c
---- a/vendor/smaug-t/reference_implementation/src/poly.c
-+++ b/vendor/smaug-t/reference_implementation/src/poly.c
-@@ -137 +137,2 @@
--        res.coeffs[j] <<= mod;
-+        res.coeffs[j] =
-+            (uint16_t)((uint32_t)(uint16_t)res.coeffs[j] << mod);
-@@ -166 +167,3 @@
--            r->vec[i].coeffs[j] <<= SMAUGT_MODULUS_16_LOG_Q;
-+            r->vec[i].coeffs[j] =
-+                (uint16_t)((uint32_t)(uint16_t)r->vec[i].coeffs[j]
-+                           << SMAUGT_MODULUS_16_LOG_Q);
-@@ -196 +199,2 @@
--            res.coeffs[j] <<= SMAUGT_MODULUS_16_LOG_Q;
-+            res.coeffs[j] = (uint16_t)((uint32_t)(uint16_t)res.coeffs[j]
-+                                      << SMAUGT_MODULUS_16_LOG_Q);

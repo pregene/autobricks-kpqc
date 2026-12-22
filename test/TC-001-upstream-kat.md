@@ -8,13 +8,13 @@ the corresponding known-answer vectors before provider integration.
 
 ## Preconditions
 
-- The four upstream commits and archive hashes are independently retrievable.
+- The four upstream distributions and archive hashes are independently retrievable.
 - A C11 compiler and the upstream build prerequisites are available.
 - Deterministic KAT random generators are confined to the KAT executables.
 
 ## Procedure
 
-1. Compare every upstream HEAD, archive SHA-256 and license notice with the
+1. Compare each pinned revision or distribution version, archive SHA-256 and license notice with the
    manifest and `license/` records.
 2. Build the portable reference implementation outside the repository tree.
 3. Generate the KAT response for each enabled profile.
@@ -27,5 +27,5 @@ revision from being marked adopted.
 
 ## Evidence requirements
 
-Record the compiler, flags, platform, upstream commit, archive hash, profile,
+Record the compiler, flags, platform, source revision, archive hash, profile,
 vector count and comparison result.

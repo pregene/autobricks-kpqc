@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 
 #include "poly.h"
+#include "ct.h"
 #include "decompose.h"
 #include "ntt.h"
 #include "params.h"
 #include "reduce.h"
 #include "sampler.h"
+#include "secure_clear.h"
 #include "symmetric.h"
 
 #include <stdint.h>
@@ -181,7 +183,7 @@ void poly_lsb(poly *a0, const poly *a) {
  *              HAETAE_SEEDBYTES
  *              - uint16_t nonce: 2-byte nonce
  *
- * Specification: Implements @[KS X 123456, Algorithm 6, PolyUniform]
+ * Specification: Implements @[Algorithm 8, PolyUniform]
  **************************************************/
 #define POLY_UNIFORM_NBLOCKS                                                   \
   ((512 + STREAM128_BLOCKBYTES - 1) / STREAM128_BLOCKBYTES)
@@ -222,7 +224,7 @@ void poly_uniform(poly *a, const uint8_t seed[HAETAE_SEEDBYTES],
  *              HAETAE_CRHBYTES
  *              - uint16_t nonce: 2-byte nonce
  *
- * Specification: Implements @[KS X 123456, Algorithm 9, PolyUniformEta]
+ * Specification: Implements @[Algorithm 11, PolyUniformEta]
  **************************************************/
 #define POLY_UNIFORM_ETA_NBLOCKS                                               \
   ((136 + STREAM256_BLOCKBYTES - 1) / STREAM256_BLOCKBYTES) // 1
@@ -243,15 +245,36 @@ void poly_uniform_eta(poly *a, const uint8_t seed[HAETAE_CRHBYTES],
     stream256_squeezeblocks(buf, 1, &state);
     ctr += rej_eta(a->coeffs + ctr, HAETAE_N - ctr, buf, STREAM256_BLOCKBYTES);
   }
+  haetae_secure_clear(buf, sizeof(buf));
+  haetae_secure_clear(&state, sizeof(state));
 }
 
-uint8_t hammingWeight_8(uint8_t x) {
+#if HAETAE_MODE == HAETAE_MODE5
+static uint8_t hammingWeight_8(uint8_t x) {
   x = (x & 0x55) + (x >> 1 & 0x55);
   x = (x & 0x33) + (x >> 2 & 0x33);
   x = (x & 0x0F) + (x >> 4 & 0x0F);
 
   return x;
 }
+#endif
+
+#if (HAETAE_MODE == HAETAE_MODE2) || (HAETAE_MODE == HAETAE_MODE3)
+// A compiler may turn the masks of poly_challenge back into branches, so they
+// pass through the value barrier of ct.h.
+// all-ones if a == b, else zero (for a, b < 2^31), without branches
+static inline uint64_t ct_mask_eq(uint32_t a, uint32_t b) {
+  return ct_value_barrier_u64(-(uint64_t)(((a ^ b) - 1) >> 31));
+}
+// 1 << (k mod 64) without a variable 64-bit shift: on 32-bit targets the
+// compiler builds that shift from two 32-bit halves and picks them by bit 5
+// of k, with a branch on x86 without CMOV (and with gcc -O1 on i686)
+static inline uint64_t ct_bit64(uint32_t k) {
+  const uint64_t lo = (uint32_t)1 << (k & 31);
+  const uint64_t hi = ct_value_barrier_u64(-(uint64_t)((k >> 5) & 1));
+  return (lo & ~hi) | ((lo << 32) & hi);
+}
+#endif
 
 /*************************************************
  * Name:        poly_challenge
@@ -261,53 +284,75 @@ uint8_t hammingWeight_8(uint8_t x) {
  *
  * Arguments:   - poly *c: pointer to output polynomial
  *              - const uint8_t highbits_lsb[]: packed highbits and lsb
- *              - const uint8_t mu[]: hash of vk and message
+ *              - const uint8_t mu[]: hash of vk and message, all
+ *                HAETAE_CRHBYTES bytes of which are absorbed
  *
- * Specification: Implements @[KS X 123456, Algorithm 16, SampleChallenge]
+ * Specification: Implements @[Algorithm 18, SampleChallenge]
  **************************************************/
 void poly_challenge(
     poly *c,
     const uint8_t highbits_lsb[HAETAE_POLYVECK_HIGHBITS_PACKEDBYTES +
                                HAETAE_POLYC_PACKEDBYTES],
-    const uint8_t mu[HAETAE_SEEDBYTES]) {
+    const uint8_t mu[HAETAE_CRHBYTES]) {
 #if (HAETAE_MODE == HAETAE_MODE2) || (HAETAE_MODE == HAETAE_MODE3)
-  unsigned int i, b, pos = 0;
+  // For i = N - TAU, ..., N - 1: take the next byte b <= i of the stream and
+  // set c[i] = c[b], c[b] = 1. The challenge of a rejected attempt is not
+  // published, so this runs in constant time: c is kept as a bit mask, and
+  // every byte of the block is processed with masks (accept is 0 for a byte
+  // b > i and once all TAU positions are set). Only whether a second block
+  // is needed is leaked: on average 65 (mode 2) or 95 (mode 3) of the 136
+  // bytes are taken, and more than 136 with probability about 2^-112 (mode 2)
+  // or 2^-35 (mode 3).
+  unsigned int i = HAETAE_N - HAETAE_TAU, pos, w;
+  uint64_t cbits[HAETAE_N / 64] = {0};
   uint8_t buf[XOF256_BLOCKBYTES];
   xof256_state state;
 
-  // H(HighBits(A * y mod 2q), LSB(round(y0) * j), HAETAE_M)
+  // H(HighBits(A * y mod 2q), LSB(round(y0) * j), mu)
   xof256_absorb_twice(&state, highbits_lsb,
                       HAETAE_POLYVECK_HIGHBITS_PACKEDBYTES +
                           HAETAE_POLYC_PACKEDBYTES,
-                      mu, HAETAE_SEEDBYTES);
-  xof256_squeezeblocks(buf, 1, &state);
+                      mu, HAETAE_CRHBYTES);
+  do {
+    xof256_squeezeblocks(buf, 1, &state);
+    for (pos = 0; pos < XOF256_BLOCKBYTES; ++pos) {
+      const uint32_t b = buf[pos];
+      const uint64_t accept = ct_value_barrier_u64(
+          -(uint64_t)(((uint32_t)(i - HAETAE_N) >> 31) &
+                      (((uint32_t)(i - b) >> 31) ^ 1))); // i < N and b <= i
+      const uint64_t bit_i = ct_bit64(i);
+      const uint64_t bit_b = ct_bit64(b);
+      uint64_t word = 0, t, mask_i, mask_b;
+      uint32_t half;
 
-  for (i = 0; i < HAETAE_N; ++i)
-    c->coeffs[i] = 0;
-  for (i = HAETAE_N - HAETAE_TAU; i < HAETAE_N; ++i) {
-    do {
-      if (pos >= XOF256_BLOCKBYTES) {
-        xof256_squeezeblocks(buf, 1, &state);
-        pos = 0;
+      for (w = 0; w < HAETAE_N / 64; ++w) // t = c[b]
+        word |= cbits[w] & ct_mask_eq(w, b >> 6);
+      word &= bit_b;
+      half = (uint32_t)word | (uint32_t)(word >> 32); // c[b] at its position
+      t = ct_value_barrier_u64(-(uint64_t)((half | (0u - half)) >> 31));
+      for (w = 0; w < HAETAE_N / 64; ++w) {
+        mask_i = ct_mask_eq(w, i >> 6) & accept;
+        mask_b = ct_mask_eq(w, b >> 6) & accept;
+        cbits[w] = (cbits[w] & ~(bit_i & mask_i)) | (t & bit_i & mask_i);
+        cbits[w] |= bit_b & mask_b;
       }
+      i += accept & 1;
+    }
+  } while (i < HAETAE_N);
 
-      b = buf[pos++];
-    } while (b > i);
-
-    c->coeffs[i] = c->coeffs[b];
-    c->coeffs[b] = 1;
-  }
+  for (pos = 0; pos < HAETAE_N; ++pos)
+    c->coeffs[pos] = (cbits[pos / 64] >> (pos % 64)) & 1;
 #elif HAETAE_MODE == HAETAE_MODE5
   unsigned int i, hwt = 0, cond = 0;
-  uint8_t mask = 0, w0 = 0;
+  uint8_t mask = 0, w0 = 0, nz;
   uint8_t buf[32] = {0};
   xof256_state state;
 
-  // H(HighBits(A * y mod 2q), LSB(round(y0) * j), HAETAE_M)
+  // H(HighBits(A * y mod 2q), LSB(round(y0) * j), mu)
   xof256_absorb_twice(&state, highbits_lsb,
                       HAETAE_POLYVECK_HIGHBITS_PACKEDBYTES +
                           HAETAE_POLYC_PACKEDBYTES,
-                      mu, HAETAE_SEEDBYTES);
+                      mu, HAETAE_CRHBYTES);
   xof256_squeeze(buf, 32, &state);
 
   for (i = 0; i < 32; ++i)
@@ -316,7 +361,10 @@ void poly_challenge(
   cond = (128 - hwt);
   mask = 0xff & (cond >> 8);
   w0 = -(buf[0] & 1);
-  mask = w0 ^ ((-(!!cond & 1)) & (mask ^ w0)); // mask = !!cond ? mask : w0
+  // mask = !!cond ? mask : w0. hwt is secret for a rejected attempt; without
+  // the barrier, clang branches on cond on x86 without CMOV
+  nz = (uint8_t)ct_value_barrier_i32(-(int32_t)((cond | (0u - cond)) >> 31));
+  mask = w0 ^ (nz & (mask ^ w0));
   for (i = 0; i < 32; ++i) {
     buf[i] ^= mask;
     c->coeffs[8 * i] = buf[i] & 1;
@@ -345,6 +393,22 @@ void poly_decomposed_unpack(poly *a, const uint8_t *buf) {
   }
 }
 
+/*************************************************
+ * Name:        poly_fromcrt
+ *
+ * Description: Compute coefficient-wise inverse CRT from the "mod q"
+ *              polynomial u and the "mod 2" polynomial v: if the LSBs of the
+ *              two coefficients agree, keep the "mod q" coefficient, otherwise
+ *              add q. The output is correct modulo 2q but not reduced: its
+ *              coefficients lie in [0, 2q-1] only if those of u lie in
+ *              [0, q-1].
+ *
+ * Arguments:   - poly *w: pointer to output polynomial
+ *              - const poly *u: pointer to input polynomial ("mod q")
+ *              - const poly *v: pointer to input polynomial ("mod 2")
+ *
+ * Specification: Implements @[Algorithm 4, poly_fromcrt]
+ **************************************************/
 void poly_fromcrt(poly *w, const poly *u, const poly *v) {
   unsigned int i;
   int32_t xq, x2;
@@ -356,6 +420,20 @@ void poly_fromcrt(poly *w, const poly *u, const poly *v) {
   }
 }
 
+/*************************************************
+ * Name:        poly_fromcrt0
+ *
+ * Description: Compute coefficient-wise inverse CRT from the "mod q"
+ *              polynomial u, assuming the "mod 2" polynomial is zero: if the
+ *              LSB of a coefficient is zero, keep it, otherwise add q. The
+ *              output is correct modulo 2q but not reduced: its coefficients
+ *              lie in [0, 2q-1] only if those of u lie in [0, q-1].
+ *
+ * Arguments:   - poly *w: pointer to output polynomial
+ *              - const poly *u: pointer to input polynomial ("mod q")
+ *
+ * Specification: Implements @[Algorithm 5, poly_fromcrt0]
+ **************************************************/
 void poly_fromcrt0(poly *w, const poly *u) {
   unsigned int i;
   int32_t xq;

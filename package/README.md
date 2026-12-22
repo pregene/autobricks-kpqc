@@ -1,9 +1,19 @@
-# Autobricks KpqC 1.0.8 for Ubuntu 22.04
+# Autobricks KpqC 1.0.9 for Ubuntu 22.04
 
 This x86-64 archive contains the OpenSSL provider `autobricks-kpqc.so`
 and its command-line benchmark `bm-kpqc`. The benchmark loads the provider
 at run time. The benchmark uses OpenSSL 3.5.10 headers. The provider and benchmark
-were tested on Ubuntu 22.04.5 LTS (WSL2) with OpenSSL 3.5.10 and 3.6.5. The binaries are for development and integration testing.
+were tested on Ubuntu 22.04.5 LTS with OpenSSL 3.5.10 and 3.6.5. The binaries are for development and integration testing.
+
+### Upgrading from 1.0.8
+
+HAETAE 1.2.1 uses new signature identifiers. Key identifiers are unchanged.
+Inventory every certificate signed with HAETAE, including trust anchors,
+intermediates and leaf certificates regardless of subject key type. Reissue
+affected chains from the root down with the new provider. Distribute the
+replacement trust anchors independently and validate both peers before
+cutover. Keep the previous provider and credentials together for rollback.
+Old and new HAETAE signatures do not verify across versions.
 
 ## 1. Select OpenSSL
 
@@ -34,9 +44,9 @@ notes before extraction. Keep the directory structure and symbolic links
 intact. Run the remaining commands from the extracted directory.
 
 ```bash
-sha256sum autobricks-kpqc-1.0.8-ubuntu-22.04-amd64.tar.gz
-tar -xzf autobricks-kpqc-1.0.8-ubuntu-22.04-amd64.tar.gz
-cd autobricks-kpqc-1.0.8-ubuntu-22.04-amd64
+sha256sum autobricks-kpqc-1.0.9-ubuntu-22.04-amd64.tar.gz
+tar -xzf autobricks-kpqc-1.0.9-ubuntu-22.04-amd64.tar.gz
+cd autobricks-kpqc-1.0.9-ubuntu-22.04-amd64
 LD_LIBRARY_PATH="$OPENSSL_LIBDIR" ./bm-kpqc --version
 LD_LIBRARY_PATH="$OPENSSL_LIBDIR" ./bm-kpqc --help
 LD_LIBRARY_PATH="$OPENSSL_LIBDIR" "$OPENSSL_PREFIX/bin/openssl" list -providers \
@@ -44,8 +54,8 @@ LD_LIBRARY_PATH="$OPENSSL_LIBDIR" "$OPENSSL_PREFIX/bin/openssl" list -providers 
 LD_LIBRARY_PATH="$OPENSSL_LIBDIR" ./bm-kpqc --provider-path "$PWD" --samples 3
 ```
 
-Check the benchmark banner for `1.0.8` and the provider list for
-`autobricks-kpqc` with version `1.0.8` and status `active`. A successful
+Check the benchmark banner for `1.0.9` and the provider list for
+`autobricks-kpqc` with version `1.0.9` and status `active`. A successful
 benchmark exits with status zero and ends with `result=PASS`. Pass a
 directory to `--provider-path`. The loader looks for `autobricks-kpqc.so`
 inside it.
@@ -99,12 +109,12 @@ Protect saved files against substitution.
 ```
 
 Remove the temporary test files after inspection. See the
-[certificate example](https://github.com/pregene/autobricks-kpqc/blob/v1.0.8/README.md#save-a-key-and-issue-a-kpqc-certificate)
+certificate example in the source README
 for issuance and chain verification.
 
-The [source test suite](https://github.com/pregene/autobricks-kpqc/tree/v1.0.8/scripts)
+The source test suite
 runs TLS 1.3 sessions in separate processes. It requires development headers,
-libssl, Rust, a C compiler and Python. From the v1.0.8 source root, run
+libssl, Rust, a C compiler and Python. From the v1.0.9 source root, run
 `scripts/validate.sh --mtls-only --openssl-prefix "$OPENSSL_PREFIX"`.
 The benchmark in this archive measures EVP operations. The session runner
 is a separate source test.
@@ -126,10 +136,10 @@ standard Autobricks library name.
 ```bash
 sudo install -d -m 0755 /usr/bin/autobricks /usr/lib/autobricks
 sudo install -m 0755 bm-kpqc /usr/bin/autobricks/bm-kpqc
-sudo install -m 0644 usr/lib/autobricks/libautobricks_kpqc_1.0.8.so \
-    /usr/lib/autobricks/libautobricks_kpqc_1.0.8.so
-sudo ln -s autobricks/libautobricks_kpqc_1.0.8.so /usr/lib/autobricks-kpqc.so
-sudo ln -s autobricks/libautobricks_kpqc_1.0.8.so /usr/lib/libautobricks_kpqc.so
+sudo install -m 0644 usr/lib/autobricks/libautobricks_kpqc_1.0.9.so \
+    /usr/lib/autobricks/libautobricks_kpqc_1.0.9.so
+sudo ln -s autobricks/libautobricks_kpqc_1.0.9.so /usr/lib/autobricks-kpqc.so
+sudo ln -s autobricks/libautobricks_kpqc_1.0.9.so /usr/lib/libautobricks_kpqc.so
 LD_LIBRARY_PATH="$OPENSSL_LIBDIR" /usr/bin/autobricks/bm-kpqc \
     --provider-path /usr/lib --samples 3
 ```
@@ -146,7 +156,7 @@ LD_LIBRARY_PATH="$OPENSSL_LIBDIR" "$OPENSSL_PREFIX/bin/openssl" list \
 ## 5. Remove a manual installation
 
 Only remove the files installed above. Check that both links still point
-to this version and that the benchmark still reports 1.0.8 before removal.
+to this version and that the benchmark still reports 1.0.9 before removal.
 
 ```bash
 LD_LIBRARY_PATH="$OPENSSL_LIBDIR" /usr/bin/autobricks/bm-kpqc --version
@@ -154,16 +164,16 @@ readlink /usr/lib/autobricks-kpqc.so
 readlink /usr/lib/libautobricks_kpqc.so
 ```
 
-If both targets are `autobricks/libautobricks_kpqc_1.0.8.so` and the version
+If both targets are `autobricks/libautobricks_kpqc_1.0.9.so` and the version
 matches, remove the links, executable and provider.
 
 ```bash
 sudo rm -- /usr/lib/autobricks-kpqc.so /usr/lib/libautobricks_kpqc.so
-sudo rm -- /usr/bin/autobricks/bm-kpqc /usr/lib/autobricks/libautobricks_kpqc_1.0.8.so
+sudo rm -- /usr/bin/autobricks/bm-kpqc /usr/lib/autobricks/libautobricks_kpqc_1.0.9.so
 ```
 
 ## Build and notices
 
-Source version `v1.0.8`. See
+Source version `v1.0.9`. See
 [DEPENDENCIES.md](DEPENDENCIES.md) for binary checksums and [license/](license/)
 for third-party license texts and notices.

@@ -4,14 +4,14 @@ This directory preserves the license notices distributed with the upstream
 KpqC reference implementation archives adopted by this project. The files are
 copied verbatim except for line-ending normalization.
 
-| Component | Upstream repository | Commit | Archive SHA-256 | License files |
+| Component | Source | Version or commit | Archive SHA-256 | License files |
 | --- | --- | --- | --- | --- |
 | AIMer | `https://github.com/samsungsds-opensource/AIMer` | `1453a7c3a76d763b23f6459a50bf815d8eb32dc0` | `e9a6ad1c16eaaaf7abe6ae9f953b40d9c4addf1adedaca00539077d409682139` | `AIMer-LICENSE.txt`, `AIMer-NOTICE.txt` |
-| HAETAE | `https://github.com/CryptoLabInc/HAETAE` | `743c31df48183fc8c8a39a4f50a634da1c4af03a` | `9b69afb55ed96a20d9626b3ea729c291f9e4bfd8d880b740fcb30f6955c4ca72` | `HAETAE-LICENSE.txt` |
-| NTRU+ | `https://github.com/ntruplus/reference` | `7166f57807899de407458fa46ce8929ac6491903` | `44fa5b5b6edbb2849322f41e6b0e808874caa9f6efcaa83ba72dce0d47512615` | `NTRUplus-LICENSE.txt` |
-| SMAUG-T | `https://github.com/CryptoLabInc/SMAUG-T` | `bbc463cd788eae36c6d155cef667ac9dbd9054cd` | `d7213f1618282cbcb4090abe808a164f9689062f2b65b34fd86496b9923200d7` | `SMAUG-T-LICENSE.txt` |
+| HAETAE | `https://www.kpqc.cryptolab.co.kr/haetae` | `1.2.1` | `337dc78247124081efa27f23ae4fda2379c77367560430a7235f2beaffb83d29` | `HAETAE-LICENSE.txt` |
+| NTRU+ | `https://www.ntruplus.org/specification` | `0c648674f33c962bd067db0715cf2111f37916ea` | `0668a385c1900613874b8401d5b6640af3357d221a8dfb91c65e9b1ddfa12294` | `NTRUplus-LICENSE.txt` |
+| SMAUG-T | `https://www.kpqc.cryptolab.co.kr/smaug-t` | `1.2.1` | `3fc6b6bbf85d9f0bd9b96567bab339f781acd63642f93f2b2090caaced5b0fc9` | `SMAUG-T-LICENSE.txt` |
 
-The commit and archive digest identify the material adopted on 2026-12-15.
+The source identifiers and digests record the 2026-12-23 review.
 `vendor/manifest.json` identifies the exact source and enabled profiles.
 Changing an adopted revision requires checking this directory again against
 the replacement source.

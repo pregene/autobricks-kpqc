@@ -34,6 +34,13 @@ void randombytes_init(unsigned char *entropy_input,
                       unsigned char *personalization_string,
                       int security_strength);
 
+/*
+ * The library's own name: an unprefixed randombytes could be bound, in a
+ * shared library on Linux, to the randombytes of the program or of a library
+ * loaded earlier (a KAT DRBG, another PQC library), making the keys and the
+ * signing randomness its output.
+ */
+#define randombytes haetae_randombytes
 int randombytes(uint8_t *out, size_t outlen);
 
 #endif /* !HAETAE_RANDOMBYTES_H */

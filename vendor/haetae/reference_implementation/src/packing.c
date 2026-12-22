@@ -19,7 +19,7 @@
  *              containg b
  *              - const uint8_t seed[]: seed for A'
  *
- * Specification: Implements @[KS X 123456, Algorithm 21, PackVK]
+ * Specification: Implements @[Algorithm 23, PackVK]
  **************************************************/
 void pack_vk(uint8_t vk[HAETAE_CRYPTO_PUBLICKEYBYTES], polyveck *b,
              const uint8_t seed[HAETAE_SEEDBYTES]) {
@@ -33,20 +33,33 @@ void pack_vk(uint8_t vk[HAETAE_CRYPTO_PUBLICKEYBYTES], polyveck *b,
   }
 }
 
+// largest coefficient of b in a public key that keygen outputs: b1 =
+// HighBits(b) in [0, (q - 1) / 2] (modes 2 and 3), NTT(-2b) in [0, q - 1]
+// (mode 5)
+#if (HAETAE_MODE == HAETAE_MODE2) || (HAETAE_MODE == HAETAE_MODE3)
+#define VK_COEFF_MAX ((HAETAE_Q - 1) / 2)
+#elif HAETAE_MODE == HAETAE_MODE5
+#define VK_COEFF_MAX (HAETAE_Q - 1)
+#endif
+
 /*************************************************
  * Name:        unpack_vk
  *
- * Description: Unpack public key vk = (seed, b).
+ * Description: Unpack public key vk = (seed, b) into the matrix A.
  *
- * Arguments:   - uint8_t seed[]: seed for A'
- *              - polyveck *b: polynomial vector of length HAETAE_K containg b
- *              - const uint8_t vk[]: output byte array
+ * Arguments:   - polyvecl A[HAETAE_K]: output matrix; column 0 is computed
+ *                from b, the other columns are expanded from the seed
+ *              - const uint8_t vk[]: byte array containing bit-packed vk
  *
- * Specification: Implements @[KS X 123456, Algorithm 22, UnpackVK]
+ * Returns 0, or -1 if a coefficient of b is larger than keygen outputs
+ * (VK_COEFF_MAX); A is computed in both cases.
+ *
+ * Specification: Implements @[Algorithm 24, UnpackVK]
  **************************************************/
-void unpack_vk(polyvecl A[HAETAE_K],
-               const uint8_t vk[HAETAE_CRYPTO_PUBLICKEYBYTES]) {
-  unsigned int i;
+int unpack_vk(polyvecl A[HAETAE_K],
+              const uint8_t vk[HAETAE_CRYPTO_PUBLICKEYBYTES]) {
+  unsigned int i, j;
+  int out_of_range = 0;
   polyveck b;
   uint8_t seed[HAETAE_SEEDBYTES];
   memcpy(seed, vk, HAETAE_SEEDBYTES);
@@ -54,6 +67,8 @@ void unpack_vk(polyvecl A[HAETAE_K],
   vk += HAETAE_SEEDBYTES;
   for (i = 0; i < HAETAE_K; ++i) {
     unpack_poly_q(&b.vec[i], vk + i * HAETAE_POLYQ_PACKEDBYTES);
+    for (j = 0; j < HAETAE_N; ++j)
+      out_of_range |= b.vec[i].coeffs[j] > VK_COEFF_MAX;
   }
   // A' = PRG(rhoprime)
   polymatkl_expand_matA(A, seed);
@@ -71,6 +86,7 @@ void unpack_vk(polyvecl A[HAETAE_K],
   for (i = 0; i < HAETAE_K; ++i) {
     A[i].vec[0] = b.vec[i];
   }
+  return out_of_range ? -1 : 0;
 }
 
 /*************************************************
@@ -84,7 +100,7 @@ void unpack_vk(polyvecl A[HAETAE_K],
  *                starting at offset 1)
  *              - const polyveck *s1: polyveck pointer containing s1
  *
- * Specification: Implements @[KS X 123456, Algorithm 23, PackSK]
+ * Specification: Implements @[Algorithm 25, PackSK]
  **************************************************/
 void pack_sk(uint8_t sk[HAETAE_CRYPTO_SECRETKEYBYTES],
              const uint8_t vk[HAETAE_CRYPTO_PUBLICKEYBYTES], const polyvecm *s0,
@@ -117,16 +133,23 @@ void pack_sk(uint8_t sk[HAETAE_CRYPTO_SECRETKEYBYTES],
  * Description: Unpack secret key sk = (A, s).
  *
  * Arguments:   - polyvecl A[HAETAE_K]: output polyvecl array for A
- *              - polyvecl s0: output polyvecl pointer for s0
- *              - polyveck s1: output polyveck pointer for s1
+ *              - polyvecm *s0: output polyvecm pointer for s0
+ *              - polyveck *s1: output polyveck pointer for s1
+ *              - uint8_t *key: output seed for the randomness of signing
  *              - const uint8_t sk[]: byte array containing bit-packed sk
  *
- * Specification: Implements @[KS X 123456, Algorithm 24, UnpackSK]
+ * The secret key is trusted input: nothing in it is validated. In particular
+ * the range check of unpack_vk for the public key stored in sk is not used
+ * (key generation never outputs a key that fails it). A secret key whose
+ * stored public key has an out-of-range coefficient still signs, and
+ * verification rejects those signatures under every public key.
+ *
+ * Specification: Implements @[Algorithm 26, UnPackSK]
  **************************************************/
 void unpack_sk(polyvecl A[HAETAE_K], polyvecm *s0, polyveck *s1, uint8_t *key,
                const uint8_t sk[HAETAE_CRYPTO_SECRETKEYBYTES]) {
   unsigned int i;
-  unpack_vk(A, sk);
+  (void)unpack_vk(A, sk); // sk is not validated, see above
 
   sk += HAETAE_CRYPTO_PUBLICKEYBYTES;
   for (i = 0; i < HAETAE_M; ++i)
@@ -162,7 +185,7 @@ void unpack_sk(polyvecl A[HAETAE_K], polyvecm *s0, polyveck *s1, uint8_t *key,
  *              - const polyveck *h: pointer t vector h of length HAETAE_K
  * Returns 1 in case the signature packing failed; otherwise 0.
  *
- * Specification: Implements @[KS X 123456, Algorithm 25, PackSig]
+ * Specification: Implements @[Algorithm 27, PackSIG]
  **************************************************/
 int pack_sig(uint8_t sig[HAETAE_CRYPTO_BYTES], const poly *c,
              const polyvecl *lowbits_z1, const polyvecl *highbits_z1,
@@ -237,7 +260,7 @@ int pack_sig(uint8_t sig[HAETAE_CRYPTO_BYTES], const poly *c,
  *
  * Returns 1 in case of malformed signature; otherwise 0.
  *
- * Specification: Implements @[KS X 123456, Algorithm 26, UnpackSig]
+ * Specification: Implements @[Algorithm 28, UnpackSIG]
  **************************************************/
 int unpack_sig(poly *c, polyvecl *lowbits_z1, polyvecl *highbits_z1,
                polyveck *h, const uint8_t sig[HAETAE_CRYPTO_BYTES]) {
@@ -287,13 +310,16 @@ int unpack_sig(poly *c, polyvecl *lowbits_z1, polyvecl *highbits_z1,
 /*************************************************
  * Name:        pack_poly_q
  *
- * Description: Bit-pack polynomial with coefficients in [0, HAETAE_Q - 1].
+ * Description: Bit-pack a polynomial of the public key. Modes 2 and 3 store
+ *              the low 15 bits of a coefficient, which holds HighBits(b)
+ *              in [0, (HAETAE_Q - 1) / 2]; mode 5 stores 16 bits, for
+ *              coefficients in [0, HAETAE_Q - 1].
  *
  * Arguments:   - uint8_t *r: pointer to output byte array with at least
  *              HAETAE_POLYQ_PACKEDBYTES bytes
  *              - const poly *a: pointer to input polynomial
  *
- * Specification: Implements @[KS X 123456, Algorithm 27, PackPolyQ]
+ * Specification: Implements @[Algorithm 29, PackPolyQ]
  **************************************************/
 void pack_poly_q(uint8_t *r, const poly *a) {
   unsigned int i;
@@ -338,12 +364,14 @@ void pack_poly_q(uint8_t *r, const poly *a) {
 /*************************************************
  * Name:        unpack_poly_q
  *
- * Description: Unpack polynomial with coefficients in [0, HAETAE_Q - 1].
+ * Description: Unpack a polynomial of the public key: 15-bit coefficients
+ *              in modes 2 and 3, 16-bit coefficients in mode 5. The range
+ *              of the coefficients is not checked here (see unpack_vk).
  *
  * Arguments:   - poly *r: pointer to output polynomial
  *              - const uint8_t *a: byte array with bit-packed polynomial
  *
- * Specification: Implements @[KS X 123456, Algorithm 28, UnpackPolyQ]
+ * Specification: Implements @[Algorithm 30, UnpackPolyQ]
  **************************************************/
 void unpack_poly_q(poly *r, const uint8_t *a) {
   unsigned int i;
@@ -395,7 +423,7 @@ void unpack_poly_q(poly *r, const uint8_t *a) {
  *              HAETAE_POLYETA_PACKEDBYTES bytes
  *              - const poly *a: pointer to input polynomial
  *
- * Specification: Implements @[KS X 123456, Algorithm 29, PackPolyEta]
+ * Specification: Implements @[Algorithm 31, PackPolyEta]
  **************************************************/
 void pack_poly_eta(uint8_t *r, const poly *a) {
   unsigned int i;
@@ -421,7 +449,7 @@ void pack_poly_eta(uint8_t *r, const poly *a) {
  * Arguments:   - poly *r: pointer to output polynomial
  *              - const uint8_t *a: byte array with bit-packed polynomial
  *
- * Specification: Implements @[KS X 123456, Algorithm 30, UnpackPolyEta]
+ * Specification: Implements @[Algorithm 32, UnpackPolyEta]
  **************************************************/
 void unpack_poly_eta(poly *r, const uint8_t *a) {
   unsigned int i;
@@ -454,7 +482,7 @@ void unpack_poly_eta(poly *r, const uint8_t *a) {
  *                            HAETAE_POLYETA_PACKEDBYTES bytes
  *              - const poly *a: pointer to input polynomial
  *
- * Specification: Implements @[KS X 123456, Algorithm 31, PackPoly2Eta]
+ * Specification: Implements @[Algorithm 33, PackPoly2Eta]
  **************************************************/
 void pack_poly2_eta(uint8_t *r, const poly *a) {
   unsigned int i;
@@ -483,7 +511,7 @@ void pack_poly2_eta(uint8_t *r, const poly *a) {
  * Arguments:   - poly *r: pointer to output polynomial
  *              - const uint8_t *a: byte array with bit-packed polynomial
  *
- * Specification: Implements @[KS X 123456, Algorithm 32, UnpackPoly2Eta]
+ * Specification: Implements @[Algorithm 34, UnpackPoly2Eta]
  **************************************************/
 void unpack_poly2_eta(poly *r, const uint8_t *a) {
   unsigned int i;
@@ -516,7 +544,7 @@ void unpack_poly2_eta(poly *r, const uint8_t *a) {
  * Arguments:   - uint8_t *buf: pointer to output bytes array
  *              - const polyveck *v: a vector of polynomials
  *
- * Specification: Implements @[KS X 123456, Algorithm 33, PackVecHighBits]
+ * Specification: Implements @[Algorithm 35, PackVecHighBits]
  **************************************************/
 void pack_vec_highbits(uint8_t *buf, const polyveck *v) {
   unsigned int i;
@@ -533,7 +561,7 @@ void pack_vec_highbits(uint8_t *buf, const polyveck *v) {
  * Arguments:   - uint8_t *buf: pointer to output bytes array
  *              - const poly *v: a polynomial
  *
- * Specification: Implements @[KS X 123456, Algorithm 34, PackPolyHighBits]
+ * Specification: Implements @[Algorithm 36, PackPolyHighBits]
  **************************************************/
 void pack_poly_highbits(uint8_t *buf, const poly *a) {
   unsigned int i;
@@ -582,7 +610,7 @@ void pack_poly_highbits(uint8_t *buf, const poly *a) {
  * Arguments:   - uint8_t *buf: pointer to output bytes array
  *              - const poly *a: a polynomial
  *
- * Specification: Implements @[KS X 123456, Algorithm 35, PackPolyLsb]
+ * Specification: Implements @[Algorithm 37, PackPolyLsb]
  **************************************************/
 void pack_poly_lsb(uint8_t *buf, const poly *a) {
   unsigned int i;

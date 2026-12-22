@@ -5,6 +5,7 @@
 #include "hash.h"
 #include "indcpa.h"
 #include "randombytes.h"
+#include "secure_clear.h"
 #include "verify.h"
 #include <string.h>
 
@@ -22,10 +23,9 @@
  *              - uint8_t *seed: pointer to input seed (of length
  *              SMAUGT_CRYPTO_BYTES)
  *
- * Return: 0 on success, 1 on failure
+ * Return: 0 (it does not fail)
  *
- * Specification: Implements @[KS X 123456, Algorithm 33,
- * SMAUG-T.KEM.EncapInternal]
+ * Specification: Implements @[KS X 123456, Algorithm 38, KEM.KeyGenInternal]
  **************************************************/
 int crypto_kem_keypair_internal(uint8_t *pk, uint8_t *sk,
                                 uint8_t d[SMAUGT_T_BYTES],
@@ -49,19 +49,25 @@ int crypto_kem_keypair_internal(uint8_t *pk, uint8_t *sk,
  * Arguments:   - uint8_t *pk: pointer to output public key
  *              - uint8_t *sk: pointer to output private key
  *
- * Return: 0 on success, 1 on failure
+ * Return: 0 on success, -1 if randombytes fails (pk and sk are not written)
  *
- * Specification: Implements @[KS X 123456, Algorithm 30, SMAUG-T.KEM.KeyGen]
+ * Specification: Implements @[KS X 123456, Algorithm 35, KEM.KeyGen]
  **************************************************/
 int crypto_kem_keypair(uint8_t *pk, uint8_t *sk) {
     int ret = 0;
     uint8_t d[SMAUGT_T_BYTES] = {0};
     uint8_t seed[SMAUGT_CRYPTO_BYTES] = {0};
 
-    randombytes(d, SMAUGT_T_BYTES);
-    randombytes(seed, SMAUGT_CRYPTO_BYTES);
+    if (randombytes(d, SMAUGT_T_BYTES) != 0 ||
+        randombytes(seed, SMAUGT_CRYPTO_BYTES) != 0) {
+        smaugt_secure_clear(d, sizeof(d));
+        smaugt_secure_clear(seed, sizeof(seed));
+        return -1;
+    }
 
     ret = crypto_kem_keypair_internal(pk, sk, d, seed);
+    smaugt_secure_clear(d, sizeof(d));
+    smaugt_secure_clear(seed, sizeof(seed));
 
     return ret;
 }
@@ -77,12 +83,11 @@ int crypto_kem_keypair(uint8_t *pk, uint8_t *sk) {
  *              (of length SMAUGT_CRYPTO_BYTES)
  *              - uint8_t *pk: pointer to input public key
  *              - uint8_t *mu: pointer to input message (of length
- *              SMAUGT_DELTA_BYTES)
+ *              SMAUGT_MSG_BYTES)
  *
- * Return: 0 on success, 1 on failure
+ * Return: 0 (it does not fail)
  *
- * Specification: Implements @[KS X 123456, Algorithm 34,
- * SMAUG-T.KEM.EncapInternal]
+ * Specification: Implements @[KS X 123456, Algorithm 39, KEM.EncapInternal]
  **************************************************/
 int crypto_kem_enc_internal(uint8_t *ctxt, uint8_t *ss, const uint8_t *pk,
                             const uint8_t *mu) {
@@ -95,6 +100,7 @@ int crypto_kem_enc_internal(uint8_t *ctxt, uint8_t *ss, const uint8_t *pk,
     memset(ss, 0, SMAUGT_CRYPTO_BYTES);
     indcpa_enc(ctxt, pk, mu, seed_r);
     cmov(ss, seed_r + SMAUGT_DELTA_BYTES, SMAUGT_CRYPTO_BYTES, 1);
+    smaugt_secure_clear(seed_r, sizeof(seed_r));
     return ret;
 }
 
@@ -110,16 +116,21 @@ int crypto_kem_enc_internal(uint8_t *ctxt, uint8_t *ss, const uint8_t *pk,
  *              (of length SMAUGT_CRYPTO_BYTES)
  *              - uint8_t *pk: pointer to input public key
  *
- * Return: 0 on success, 1 on failure
+ * Return: 0 on success, -1 if randombytes fails (ctxt and ss are not
+ *         written)
  *
- * Specification: Implements @[KS X 123456, Algorithm 31, SMAUG-T.KEM.Encap]
+ * Specification: Implements @[KS X 123456, Algorithm 36, KEM.Encap]
  **************************************************/
 int crypto_kem_enc(uint8_t *ctxt, uint8_t *ss, const uint8_t *pk) {
     int ret = 0;
-    uint8_t mu[SMAUGT_MSG_BYTES] = {0}; // shared secret and seed
-    randombytes(mu, SMAUGT_MSG_BYTES);
+    uint8_t mu[SMAUGT_MSG_BYTES] = {0}; // the message
+    if (randombytes(mu, SMAUGT_MSG_BYTES) != 0) {
+        smaugt_secure_clear(mu, sizeof(mu));
+        return -1;
+    }
 
     ret = crypto_kem_enc_internal(ctxt, ss, pk, mu);
+    smaugt_secure_clear(mu, sizeof(mu));
 
     return ret;
 }
@@ -135,10 +146,10 @@ int crypto_kem_enc(uint8_t *ctxt, uint8_t *ss, const uint8_t *pk) {
  *              - uint8_t *sk: pointer to input private key
  *              - uint8_t *ctxt: pointer to input ciphertext
  *
- * Return: 0 on success, 1 on failure
+ * Return: 0. A ciphertext that fails the re-encryption check is not an
+ *         error: ss is then the implicit-rejection value.
  *
- * Specification: Implements @[KS X 123456, Algorithm 35,
- * SMAUG-T.KEM.DecapInternal]
+ * Specification: Implements @[KS X 123456, Algorithm 40, KEM.DecapInternal]
  **************************************************/
 int crypto_kem_dec_internal(uint8_t *ss, const uint8_t *ctxt,
                             const uint8_t *sk) {
@@ -170,6 +181,12 @@ int crypto_kem_dec_internal(uint8_t *ss, const uint8_t *ctxt,
          SMAUGT_CRYPTO_BYTES, fail);
     cmov(ss, buf + SMAUGT_DELTA_BYTES, SMAUGT_CRYPTO_BYTES, 1);
 
+    // the decrypted message, the derived keys and the re-encryption
+    smaugt_secure_clear(mu, sizeof(mu));
+    smaugt_secure_clear(buf, sizeof(buf));
+    smaugt_secure_clear(buf_tmp, sizeof(buf_tmp));
+    smaugt_secure_clear(hash_res, sizeof(hash_res));
+    smaugt_secure_clear(ctxt_temp, sizeof(ctxt_temp));
     return ret;
 }
 
@@ -180,14 +197,15 @@ int crypto_kem_dec_internal(uint8_t *ss, const uint8_t *ctxt,
  *              for the given ciphertext ctxt using the provided private key sk.
  *
  * Arguments:   - uint8_t *ss: pointer to output shared secret (of length
- *              SMAUGT_CRYPTO_BYTES). On failure, ss will contain a
- * pseudo-random value.
+ *              SMAUGT_CRYPTO_BYTES). If the ciphertext fails the
+ *              re-encryption check, ss is a pseudo-random value.
  *              - uint8_t *sk: pointer to input private key
  *              - uint8_t *ctxt: pointer to input ciphertext
  *
- * Return: 0 on success, 1 on failure
+ * Return: 0. A ciphertext that fails the re-encryption check is not an
+ *         error: ss is then the implicit-rejection value.
  *
- * Specification: Implements @[KS X 123456, Algorithm 32, SMAUG-T.KEM.Decap]
+ * Specification: Implements @[KS X 123456, Algorithm 37, KEM.Decap]
  **************************************************/
 int crypto_kem_dec(uint8_t *ss, const uint8_t *ctxt, const uint8_t *sk) {
     int ret = 0;

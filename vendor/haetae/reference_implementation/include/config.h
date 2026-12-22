@@ -30,7 +30,7 @@
 #endif
 
 #if !defined(HAETAE_CONFIG_NAMESPACE_PREFIX)
-#define HAETAE_CONFIG_NAMESPACE_PREFIX cryptolab_haetae_
+#define HAETAE_CONFIG_NAMESPACE_PREFIX haetae_
 #endif
 
 #if !defined(HAETAE_CONFIG_NAMESPACE_PREFIX_MODE)

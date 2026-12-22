@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "toomcook.h"
+#include "secure_clear.h"
 #include <stdint.h>
 #include <string.h>
 
@@ -116,6 +117,12 @@ static void karatsuba_simple(const uint16_t *a_1, const uint16_t *b_1,
         result_final[i + 1 * KARATSUBA_N / 2] =
             result_final[i + 1 * KARATSUBA_N / 2] + result_d01[i];
     }
+
+    // The partial products depend on the secret operand.
+    smaugt_secure_clear(d01, sizeof(d01));
+    smaugt_secure_clear(d0123, sizeof(d0123));
+    smaugt_secure_clear(d23, sizeof(d23));
+    smaugt_secure_clear(result_d01, sizeof(result_d01));
 }
 
 #define toom_cook_4way SMAUGT_NAMESPACE(toom_cook_4way)
@@ -239,6 +246,29 @@ static void toom_cook_4way(const uint16_t *a1, const uint16_t *b1,
         C[i + 320] += r1;
         C[i + 384] += r0;
     }
+
+    // The evaluations and products depend on the secret operand.
+    smaugt_secure_clear(aw1, sizeof(aw1));
+    smaugt_secure_clear(aw2, sizeof(aw2));
+    smaugt_secure_clear(aw3, sizeof(aw3));
+    smaugt_secure_clear(aw4, sizeof(aw4));
+    smaugt_secure_clear(aw5, sizeof(aw5));
+    smaugt_secure_clear(aw6, sizeof(aw6));
+    smaugt_secure_clear(aw7, sizeof(aw7));
+    smaugt_secure_clear(bw1, sizeof(bw1));
+    smaugt_secure_clear(bw2, sizeof(bw2));
+    smaugt_secure_clear(bw3, sizeof(bw3));
+    smaugt_secure_clear(bw4, sizeof(bw4));
+    smaugt_secure_clear(bw5, sizeof(bw5));
+    smaugt_secure_clear(bw6, sizeof(bw6));
+    smaugt_secure_clear(bw7, sizeof(bw7));
+    smaugt_secure_clear(w1, sizeof(w1));
+    smaugt_secure_clear(w2, sizeof(w2));
+    smaugt_secure_clear(w3, sizeof(w3));
+    smaugt_secure_clear(w4, sizeof(w4));
+    smaugt_secure_clear(w5, sizeof(w5));
+    smaugt_secure_clear(w6, sizeof(w6));
+    smaugt_secure_clear(w7, sizeof(w7));
 }
 
 /* res += a*b */
@@ -253,4 +283,7 @@ void poly_mul_acc(const int16_t a[SMAUGT_N], const int16_t b[SMAUGT_N],
     for (i = SMAUGT_N; i < 2 * SMAUGT_N; i++) {
         res[i - SMAUGT_N] += (c[i - SMAUGT_N] - c[i]);
     }
+
+    // The unreduced product reveals the secret operand.
+    smaugt_secure_clear(c, sizeof(c));
 }

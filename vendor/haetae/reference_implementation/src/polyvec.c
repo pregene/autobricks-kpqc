@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 
 #include "polyvec.h"
+#include "ct.h"
 #include "decompose.h"
 #include "fft.h"
 #include "params.h"
 #include "poly.h"
 #include "reduce.h"
+#include "secure_clear.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -117,7 +119,7 @@ void polyveck_freeze2q(polyveck *v) {
  *              - const uint8_t seed[]: byte array with seed of length
  *              HAETAE_SEEDBYTES
  *
- * Specification: Implements @[KS X 123456, Algorithm 5, ExpandVec_a]
+ * Specification: Implements @[Algorithm 7, ExpandVeca]
  **************************************************/
 void polyveck_expand_vecA(polyveck *v, const uint8_t seed[HAETAE_SEEDBYTES]) {
   unsigned int i, nonce = (HAETAE_K << 8) + HAETAE_M;
@@ -138,7 +140,7 @@ void polyveck_expand_vecA(polyveck *v, const uint8_t seed[HAETAE_SEEDBYTES]) {
  *              HAETAE_CRHBYTES
  *              - uint16_t nonce: 2-byte nonce
  *
- * Specification: Implements @[KS X 123456, Algorithm 8, ExpandS]
+ * Specification: Implements @[Algorithm 10, ExpandS]
  **************************************************/
 void polyvecmk_expand_S(polyvecm *u, polyveck *v,
                         const uint8_t seed[HAETAE_CRHBYTES], uint16_t nonce) {
@@ -203,6 +205,8 @@ void polyveck_poly_pointwise_montgomery(polyveck *w, const polyveck *u,
  *              - const polyveck *u: pointer to the input vector of polynomials
  *              of length HAETAE_K
  *              - const poly *v: pointer to the input polynomial ("mod 2")
+ *
+ * Specification: Implements @[Algorithm 3, iCRT]
  **************************************************/
 void polyveck_poly_fromcrt(polyveck *w, const polyveck *u, const poly *v) {
   unsigned int i;
@@ -404,6 +408,10 @@ void polyvecl_pointwise_acc_montgomery(poly *w, const polyvecl *u,
     poly_pointwise_montgomery(&t, &u->vec[i], &v->vec[i]);
     poly_add(w, w, &t);
   }
+  // in signing, t is a term of A1 * NTT(round(y1)), which nothing may
+  // overwrite before the signature is returned. In verification t is public;
+  // clearing it there too costs only HAETAE_K clears of 1 KiB per product.
+  haetae_secure_clear(&t, sizeof(t));
 }
 
 void polyvecl_ntt(polyvecl *x) {
@@ -434,6 +442,9 @@ void polyvecm_pointwise_acc_montgomery(poly *w, const polyvecm *u,
     poly_pointwise_montgomery(&t, &u->vec[i], &v->vec[i]);
     poly_add(w, w, &t);
   }
+  // in key generation, t is a term of A * NTT(s1), which nothing may overwrite
+  // before the key pair is returned
+  haetae_secure_clear(&t, sizeof(t));
 }
 
 void polyvecm_ntt(polyvecm *x) {
@@ -451,7 +462,7 @@ void polyvecm_ntt(polyvecm *x) {
  * Arguments:   - int32_t *x: pointer to first input/output integer
  *              - int32_t *y: pointer to second input/output integer
  *
- * Specification: Implements @[KS X 123456, Algorithm 44, minmax]
+ * Specification: Implements @[Algorithm 50, minmax]
  * **************************************************/
 static inline void minmax(int32_t *x, int32_t *y) // taken from djbsort
 {
@@ -461,25 +472,10 @@ static inline void minmax(int32_t *x, int32_t *y) // taken from djbsort
   int32_t c = b - a;
   c ^= ab & (c ^ b);
   c >>= 31;
-  c &= ab;
-  *x = a ^ c;
-  *y = b ^ c;
-}
-static inline void minmaxmask(int32_t *x, int32_t *y,
-                              int32_t *mask) // adapted from djbsort
-{
-  // If mask is -1, we perform the operation, else we do basically nothing.
-  // mask truth table:
-  // mask = 0 -> mask = 0, no swap is performed
-  // mask = -1, swap performed -> mask = 0
-  // mask = -1, swap not performed -> mask = -1
-  int32_t a = *x;
-  int32_t b = *y;
-  int32_t ab = (b ^ a) & *mask;
-  int32_t c = b - a;
-  c ^= ab & (c ^ b);
-  c >>= 31;
-  *mask &= ~c;
+  // c is the swap mask (all-ones if b < a). It depends on the secret key in
+  // polyvecmk_sk_singular_value, and without the barrier a compiler may turn
+  // its use into a branch (seen with clang at -O1 and -Os on x86-64).
+  c = ct_value_barrier_i32(c);
   c &= ab;
   *x = a ^ c;
   *y = b ^ c;
@@ -495,19 +491,30 @@ static inline void minmaxmask(int32_t *x, int32_t *y,
  *
  * Returns:
  *
- * Specification: Implements @[KS X 123456, Algorithm 42, skSingularValue]
+ * Specification: Implements @[Algorithm 48, skSingularValue]
  **************************************************/
+// saturation bound of a slot of the squared singular value: 2^14 in value
+#define SV_SAT (INT64_C(1) << 30)
+
+// squared absolute value in 64 bits, each square rounded off by 16 bits
+static inline int64_t sqabs64(const complex_fp32_16 x) {
+  return (((int64_t)x.real * x.real + (INT64_C(1) << 15)) >> 16) +
+         (((int64_t)x.imag * x.imag + (INT64_C(1) << 15)) >> 16);
+}
+
 int64_t polyvecmk_sk_singular_value(const polyvecm *s1, const polyveck *s2) {
   int32_t res = 0;
   complex_fp32_16 input[FFT_N] = {0};
   int32_t sum[HAETAE_N] = {0}, bestm[HAETAE_N / HAETAE_TAU + 1] = {0}, min = 0;
+  int64_t sum64[HAETAE_N] = {0};
+  uint32_t used = 0;
 
   for (size_t i = 0; i < HAETAE_M; ++i) {
     fft_init_and_bitrev(input, &s1->vec[i]);
     fft(input);
     // cumulative sum
     for (size_t j = 0; j < HAETAE_N; j++) {
-      sum[j] += complex_fp_sqabs(input[j]);
+      sum64[j] += sqabs64(input[j]);
     }
   }
 
@@ -517,8 +524,18 @@ int64_t polyvecmk_sk_singular_value(const polyvecm *s1, const polyveck *s2) {
 
     // cumulative sum
     for (size_t j = 0; j < HAETAE_N; j++) {
-      sum[j] += complex_fp_sqabs(input[j]);
+      sum64[j] += sqabs64(input[j]);
     }
+  }
+
+  // saturate at 2^30 (= 2^14 in value): no 32-bit overflow below, and a
+  // saturated slot alone exceeds the acceptance threshold
+  for (size_t j = 0; j < HAETAE_N; j++) {
+    // all-ones if sum64[j] > SV_SAT. Without the barrier, clang turns the
+    // select into a branch on x86 without CMOV (-march=i386).
+    uint64_t over = ct_value_barrier_u64((uint64_t)((SV_SAT - sum64[j]) >> 63));
+    sum[j] =
+        (int32_t)(((uint64_t)sum64[j] & ~over) | ((uint64_t)SV_SAT & over));
   }
 
   // compute max m
@@ -536,19 +553,29 @@ int64_t polyvecmk_sk_singular_value(const polyvecm *s1, const polyveck *s2) {
     int32_t tmp = bestm[i];
     minmax(&min, &tmp);
   }
-  // multiply all but the minimum by HAETAE_N mod HAETAE_TAU
+  // weight HAETAE_TAU for all entries but exactly one minimal entry, which
+  // gets HAETAE_N mod HAETAE_TAU (the first one in case of ties)
   for (size_t i = 0; i < HAETAE_N / HAETAE_TAU + 1; i++) {
+    uint32_t d = (uint32_t)bestm[i] ^ (uint32_t)min;
+    uint32_t is_min = 1 ^ ((d | (0u - d)) >> 31); // 1 iff bestm[i] == min
+    // which entry is minimal depends on the secret key; without the barrier,
+    // clang branches on is_min on x86 without CMOV (-march=i386)
+    is_min = (uint32_t)ct_value_barrier_i32((int32_t)is_min);
+    uint32_t pick = is_min & (used ^ 1); // 1 only for the first one
+    uint32_t mask = 0u - pick;           // all-ones iff pick
     int32_t fac =
-        ((min - bestm[i]) >>
-         31); // all-ones if bestm[i] != min (TODO: impl specific behaviour)
-    fac = (fac & (HAETAE_TAU)) ^
-          ((~fac) & (HAETAE_N % HAETAE_TAU)); // fac = HAETAE_TAU for all != min
-                                              // and N%HAETAE_TAU for min
+        (int32_t)((mask & (HAETAE_N % HAETAE_TAU)) | (~mask & HAETAE_TAU));
+    used |= is_min;
     bestm[i] += 0x10200; // add 1 for the "1 poly" in S, and prepare rounding
     bestm[i] >>= 10;     // round off 10 bits
     bestm[i] *= fac;
     res += bestm[i];
   }
 
+  // clear the spectra of the secret key
+  haetae_secure_clear(input, sizeof(input));
+  haetae_secure_clear(sum64, sizeof(sum64));
+  haetae_secure_clear(sum, sizeof(sum));
+  haetae_secure_clear(bestm, sizeof(bestm));
   return (res + (1 << 5)) >> 6; // return rounded, squared value
 }

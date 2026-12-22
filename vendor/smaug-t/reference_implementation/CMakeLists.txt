@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.18)
 project(
   smaugt
   LANGUAGES C
-  VERSION 1.0.0
+  VERSION 1.2.1
   DESCRIPTION "SMAUG-T Reference Implementation")
 
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib/)
@@ -13,6 +13,23 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin/)
 set(EXECUTABLE_OUTPUT_PATH ${CMAKE_BINARY_DIR}/bin/)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# Symlink the generated compile DB up to the source root so clangd / other LSPs
+# auto-discover it regardless of which build dir or preset is used. RESULT
+# capture keeps configure from failing where symlinks are unprivileged (e.g.
+# Windows without Developer Mode); there, point your editor at the copy in
+# ${CMAKE_BINARY_DIR} instead.
+file(
+  CREATE_LINK "${CMAKE_BINARY_DIR}/compile_commands.json"
+  "${PROJECT_SOURCE_DIR}/compile_commands.json"
+  SYMBOLIC
+  RESULT _smaugt_cc_link)
+if(NOT _smaugt_cc_link STREQUAL "0")
+  message(STATUS
+          "compile_commands.json symlink not created (${_smaugt_cc_link}); "
+          "point your editor at ${CMAKE_BINARY_DIR}/compile_commands.json")
+endif()
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
@@ -66,6 +83,21 @@ add_library(${LIB_NAMET} SHARED ${srcs})
 target_compile_definitions(${LIB_NAMET} PUBLIC SMAUGT_CONFIG_MODE=SMAUGT_MODET)
 target_link_libraries(${LIB_NAMET} PRIVATE smaugt_rng smaugt_fips202
                                            smaugt_include)
+
+# Export only the names of SMAUG-T (smaugt_*). Unprefixed global symbols (the
+# XKCP Keccak assembly and fips202x4 of the AVX2 build, for example) could be
+# bound by a program or another library to its own functions of the same name,
+# and the other way round.
+foreach(lib ${LIB_NAME1} ${LIB_NAME3} ${LIB_NAME5} ${LIB_NAMET})
+  if(APPLE)
+    target_link_options(${lib} PRIVATE "LINKER:-exported_symbol,_smaugt_*")
+  elseif(NOT WIN32)
+    target_link_options(${lib} PRIVATE
+      "LINKER:--version-script=${PROJECT_SOURCE_DIR}/smaugt.map")
+    set_property(TARGET ${lib} APPEND PROPERTY LINK_DEPENDS
+                 ${PROJECT_SOURCE_DIR}/smaugt.map)
+  endif()
+endforeach()
 
 option(SMAUGT_BUILD_TEST "Build the test suite" ON)
 

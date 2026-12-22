@@ -1,3 +1,4 @@
+#include "../provider/profiles.h"
 /* One blocking TLS endpoint. The runner owns the socket pair and test credentials. */
 #include <openssl/core_names.h>
 #include <openssl/err.h>
@@ -34,6 +35,11 @@ static int password(char *buffer, int capacity, int writing, void *unused)
     return ok ? (int)strcspn(buffer, "\n") : 0;
 }
 
+struct expected_identifiers {
+    int key;
+    int signature;
+};
+
 /* Keep stock verification mandatory. Apply the selected signature policy
  * to every certificate while OpenSSL is still authenticating the peer. */
 static int verify_profile(int valid, X509_STORE_CTX *store)
@@ -41,12 +47,12 @@ static int verify_profile(int valid, X509_STORE_CTX *store)
     if (!valid)
         return 0;
     SSL *ssl = X509_STORE_CTX_get_ex_data(store, SSL_get_ex_data_X509_STORE_CTX_idx());
-    const int *nid = ssl ? SSL_get_app_data(ssl) : NULL;
+    const struct expected_identifiers *ids = ssl ? SSL_get_app_data(ssl) : NULL;
     X509 *cert = X509_STORE_CTX_get_current_cert(store);
     ASN1_OBJECT *key_oid = NULL;
-    if (!nid || !cert ||
+    if (!ids || !cert ||
         !X509_PUBKEY_get0_param(&key_oid, NULL, NULL, NULL, X509_get_X509_PUBKEY(cert)) ||
-        OBJ_obj2nid(key_oid) != *nid || X509_get_signature_nid(cert) != *nid) {
+        OBJ_obj2nid(key_oid) != ids->key || X509_get_signature_nid(cert) != ids->signature) {
         X509_STORE_CTX_set_error(store, X509_V_ERR_APPLICATION_VERIFICATION);
         return 0;
     }
@@ -173,7 +179,14 @@ int main(int argc, char **argv)
     ssl = SSL_new(ctx);
     REQUIRE(ssl && SSL_set_fd(ssl, atoi(argv[8])));
     int nid = OBJ_txt2nid(server && !strcmp(scenario, "wrong-oid") ? argv[6] : argv[5]);
-    REQUIRE(nid != NID_undef && SSL_set_app_data(ssl, &nid));
+    struct expected_identifiers ids = {nid, nid};
+    if (!strcmp(argv[4], "HAETAE-2"))
+        ids.signature = OBJ_txt2nid(HAETAE_SIGNATURE_2);
+    else if (!strcmp(argv[4], "HAETAE-3"))
+        ids.signature = OBJ_txt2nid(HAETAE_SIGNATURE_3);
+    else if (!strcmp(argv[4], "HAETAE-5"))
+        ids.signature = OBJ_txt2nid(HAETAE_SIGNATURE_5);
+    REQUIRE(ids.key != NID_undef && ids.signature != NID_undef && SSL_set_app_data(ssl, &ids));
     const char *expected =
         server ? "client" : (!strcmp(scenario, "wrong-name") ? "other" : "server");
     SSL_set_hostflags(ssl, X509_CHECK_FLAG_NEVER_CHECK_SUBJECT);

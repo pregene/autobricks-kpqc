@@ -19,19 +19,23 @@ The repository contains a Rust `cdylib` provider, pinned portable C reference
 implementations, an OpenSSL EVP benchmark and validation cases. The provider
 exposes every upstream parameter set: AIMer 128f/128s/192f/192s/256f/256s,
 HAETAE 2/3/5, NTRU+ 768/864/1152 and SMAUG-T 1/3/5/T.
-Version **1.0.8** separates the production provider from the experimental
-TLS provider at compile time. Production retains all 16 EVP profiles,
-encrypted key storage and X.509 support. The nine private-use AIMer and
-HAETAE TLS schemes are available only in the isolated test build.
+The **1.0.9 candidate** retains the production and experimental TLS split
+introduced in 1.0.8. Production supports encrypted key storage and X.509.
+The nine private-use TLS schemes require the isolated test build.
+
+**HAETAE migration:** Reissue certificates signed with HAETAE before switching
+providers. Version 1.0.9 retains the key identifiers but changes the signature
+identifiers. See [key formats](#key-formats-and-object-identifiers) for the
+verified compatibility boundary.
 
 [Session tests](#version-108-mutual-tls-sessions) exercise ML-DSA-44,
 ML-DSA-65 and ML-DSA-87 with the OpenSSL default provider and require
 `X25519MLKEM768` in every TLS 1.3 session. The [test report](REPORT.md)
 records the four client/server combinations of OpenSSL 3.5.10 and 3.6.5.
 
-The Ubuntu 22.04 amd64 release archive is `autobricks-kpqc-1.0.8-ubuntu-22.04-amd64.tar.gz`.
+The Ubuntu 22.04 amd64 candidate is `autobricks-kpqc-1.0.9-ubuntu-22.04-amd64.tar.gz`.
 See the [installation and usage guide](package/README.md) and
-[package verification results](REPORT.md#108-package-verification).
+[package verification results](REPORT.md#version-109-candidate).
 The host supplies OpenSSL separately.
 
 The initial implementation target is Linux x86-64 with OpenSSL 3.5 or later
@@ -57,100 +61,22 @@ plaintext private-key output. Unknown names and mismatched profiles fail.
 
 ## Source provenance
 
-Algorithm source may be adopted only from a pinned upstream revision with a
-matching specification and test-vector set. Each adopted revision must record
-the repository URL, full commit ID, archive SHA-256, specification revision,
-license, vector provenance and local patches in `vendor/manifest.json`.
+The [vendor manifest](vendor/manifest.json) pins the exact download URLs,
+archive digests, revisions, profiles, license files and local patches.
+The [vector inventory](vendor/vectors.txt) pins the matching responses.
 
-The adopted upstream reference distributions are:
+| Family | 1.0.9 source | Change from 1.0.8 |
+| --- | --- | --- |
+| [AIMer](https://github.com/samsungsds-opensource/AIMer) | V3.0 rowpar | Unchanged |
+| [HAETAE](https://www.kpqc.cryptolab.co.kr/haetae) | 1.2.1, specification 261204 | Replaces 1.1.2, updates sampling and cleanup |
+| [NTRU+](https://www.ntruplus.org/specification) | [Portable implementation](https://github.com/ntruplus/ntruplus/tree/0c648674f33c962bd067db0715cf2111f37916ea/Reference_Implementation), July 2026 specification | Checks canonical encodings and clears failed outputs |
+| [SMAUG-T](https://www.kpqc.cryptolab.co.kr/smaug-t) | 1.2.1, specification 261204 | Replaces 1.1.1, updates entropy failure handling and cleanup |
 
-- [AIMer](https://github.com/samsungsds-opensource/AIMer)
-- [HAETAE](https://github.com/CryptoLabInc/HAETAE)
-- [NTRU+](https://github.com/ntruplus/reference)
-- [SMAUG-T](https://github.com/CryptoLabInc/SMAUG-T)
-
-An upstream URL identifies a review source; it does not by itself authorize a
-revision for a release. The revision selected by the manifest is
-authoritative.
-
-### Upstream revision records
-
-The following records identify the latest upstream `HEAD` values adopted on
-2026-12-15. The complete machine-readable records, including source and vector
-paths, are authoritative in `vendor/manifest.json`.
-
-```json
-[
-  {
-    "name": "AIMer",
-    "repository": "https://github.com/samsungsds-opensource/AIMer",
-    "branch": "main",
-    "checked_at": "2026-12-15",
-    "checked_timezone": "Asia/Seoul",
-    "upstream_head": "1453a7c3a76d763b23f6459a50bf815d8eb32dc0",
-    "archive_sha256": "e9a6ad1c16eaaaf7abe6ae9f953b40d9c4addf1adedaca00539077d409682139",
-    "enabled_profiles": ["AIMer-128f", "AIMer-128s", "AIMer-192f", "AIMer-192s", "AIMer-256f", "AIMer-256s"],
-    "status": "adopted"
-  },
-  {
-    "name": "HAETAE",
-    "repository": "https://github.com/CryptoLabInc/HAETAE",
-    "branch": "main",
-    "checked_at": "2026-12-15",
-    "checked_timezone": "Asia/Seoul",
-    "upstream_head": "743c31df48183fc8c8a39a4f50a634da1c4af03a",
-    "archive_sha256": "9b69afb55ed96a20d9626b3ea729c291f9e4bfd8d880b740fcb30f6955c4ca72",
-    "enabled_profiles": ["HAETAE-2", "HAETAE-3", "HAETAE-5"],
-    "status": "adopted"
-  },
-  {
-    "name": "NTRU+",
-    "repository": "https://github.com/ntruplus/reference",
-    "branch": "main",
-    "checked_at": "2026-12-15",
-    "checked_timezone": "Asia/Seoul",
-    "upstream_head": "7166f57807899de407458fa46ce8929ac6491903",
-    "archive_sha256": "44fa5b5b6edbb2849322f41e6b0e808874caa9f6efcaa83ba72dce0d47512615",
-    "enabled_profiles": ["NTRUplus-768", "NTRUplus-864", "NTRUplus-1152"],
-    "status": "adopted"
-  },
-  {
-    "name": "SMAUG-T",
-    "repository": "https://github.com/CryptoLabInc/SMAUG-T",
-    "branch": "main",
-    "checked_at": "2026-12-15",
-    "checked_timezone": "Asia/Seoul",
-    "upstream_head": "bbc463cd788eae36c6d155cef667ac9dbd9054cd",
-    "archive_sha256": "d7213f1618282cbcb4090abe808a164f9689062f2b65b34fd86496b9923200d7",
-    "enabled_profiles": ["SMAUG-T-1", "SMAUG-T-3", "SMAUG-T-5", "SMAUG-T-T"],
-    "status": "adopted"
-  }
-]
-```
-
-The adoption and update process is controlled as follows:
-
-```mermaid
-flowchart TD
-    A[Read upstream default-branch HEAD] --> B[Record full commit and check time]
-    B --> C[Download the source archive]
-    C --> D[Verify SHA-256 and license notices]
-    D --> E[Review specification and vector provenance]
-    E --> F[Import selected portable source under vendor]
-    F --> G[Record local patches and symbol namespaces]
-    G --> H[Run matching upstream KATs]
-    H --> I[Run OpenSSL EVP integration tests]
-    I --> J{All required tests pass?}
-    J -- No --> K[Keep revision unadopted]
-    J -- Yes --> L[Mark manifest revision adopted]
-    L --> M[Build a release from the pinned revision]
-    N[Later upstream HEAD] --> O[Create a new review record]
-    O --> C
-```
-
-An upstream update never changes an adopted build implicitly. A new `HEAD`
-is a new review input and must repeat license, provenance, KAT and EVP
-verification before it replaces a pinned revision.
+Check specification history and the publisher's distribution page before
+adopting source. Record a full revision for Git snapshots or a distribution
+version for publisher archives. Review notices, patches and test vectors
+before running the native and EVP suites. The NTRU+ import materializes the
+shared 768 files referenced from 864 and 1152 in the portable source tree.
 
 ## Security requirements
 
@@ -375,11 +301,23 @@ The RSA controls in `scripts/identity-integration.sh` run separately.
 Load both `default` and `autobricks-kpqc`. The provider registers fixed
 UUID-derived **project OIDs** with [OpenSSL core](https://docs.openssl.org/3.5/man7/provider-base/).
 These identifiers and private-key octets are specific to this project.
-Other implementations may use different values. Signature profiles use
-the same identifier for keys and signatures without a separate digest.
-The AlgorithmIdentifier parameters are absent.
+Other implementations may use different values. AIMer uses its key OID for signatures.
+HAETAE uses separate signature OIDs starting in 1.0.9. AlgorithmIdentifier
+parameters are absent.
 
-| Profile | OID |
+| Profile | Signature OID in 1.0.9 |
+| --- | --- |
+| HAETAE-2 | `2.25.191440947212988059027686655460510626644` |
+| HAETAE-3 | `2.25.44882635411403860671563085635722534582` |
+| HAETAE-5 | `2.25.28109981372640903982869554533014861415` |
+
+The two versions read each other's SPKI and encrypted private keys. HAETAE
+signatures and certificates fail verification across the version boundary
+in both directions. Reissue all affected signatures, including those on
+certificates with non-HAETAE subject keys. Verify new chains with the new
+trust anchors before cutover. Keep historical verification separate.
+
+| Profile | Key OID |
 | --- | --- |
 | AIMer-128f | `2.25.249012949498151718687406030027143536885` |
 | AIMer-128s | `2.25.117300617404156190652381654241624795335` |
@@ -443,7 +381,7 @@ AIMer-128s have equal public key sizes.
 ### Installed module configuration
 
 For a versioned installation, the loader link `/usr/lib/autobricks-kpqc.so` resolves to
-`/usr/lib/autobricks/libautobricks_kpqc_1.0.8.so`. A component that loads it through an
+`/usr/lib/autobricks/libautobricks_kpqc_1.0.9.so`. A component that loads it through an
 OpenSSL configuration file keeps that configuration under
 `/etc/autobricks/kpqc/`. For example:
 
@@ -529,7 +467,7 @@ LD_LIBRARY_PATH=<openssl-libdir> \
 Validation also requires Python 3.10+, GNU patch, coreutils, CMake and a
 POSIX threads implementation. Set `KPQC_ARCHIVES` to a directory containing
 the four original ZIP files named in [the manifest](vendor/manifest.json).
-Obtain each file from the repository root at its recorded `upstream_head`.
+Download each `archive_url` under the corresponding `archive` filename.
 The verifier checks archive digests before extraction, replays the patches
 in a temporary directory, and compares the files and license copies.
 Without the directory, TC-014 reports BLOCKED even if the local KATs pass.
@@ -593,6 +531,34 @@ including documentation and license digests. Review any discrepancy before
 changing either file. TC-046 checks the archive and runs the extracted
 binaries on both runtimes, including installation under a temporary root.
 No host installation is required.
+
+### Credential compatibility and detached signatures
+
+For TC-053, set `BASELINE_MODULES` to an isolated 1.0.8 provider directory.
+Both directories must contain the loader name `autobricks-kpqc.so`.
+The test generates disposable credentials and checks both directions.
+
+```sh
+LD_LIBRARY_PATH="$LIB35" python3 scripts/version-interop.py \
+    "$PREFIX35/bin/openssl" "$BASELINE_MODULES" bin/providers
+```
+
+The release builder requires `KPQC_ARCHIVES` and verifies original sources
+before compilation. TC-052 uses a disposable signer in the package test.
+The detached signature covers a SHA-256 inventory of the named archive,
+package and vendor manifests, vector inventory and Cargo lockfile. Run
+verification from the matching reviewed source tree with a public key
+obtained independently. Keep the detached signature outside the archive.
+
+```sh
+LD_LIBRARY_PATH="$LIB35" python3 package/release-signature.py verify \
+    "$ARCHIVE" "$SIGNATURE" "$TRUSTED_PUBLIC_KEY" --openssl "$PREFIX35/bin/openssl"
+```
+
+The signing operation uses the same arguments with `sign` and an external
+signing key reference. It checks archive contents against the reviewed
+package manifest and owner binaries before creating a new signature file.
+An existing signature is never overwritten.
 
 ### Version 1.0.8 mutual TLS sessions
 

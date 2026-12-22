@@ -1,0 +1,5 @@
+# Marks this implementation as a self-contained clangd project so its index
+# never mixes with the other tree's identically-named symbols.
+# compile_commands.json is symlinked into this dir by CMake (see CMakeLists.txt).
+CompileFlags:
+  CompilationDatabase: .

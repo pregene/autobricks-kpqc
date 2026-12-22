@@ -115,6 +115,46 @@ static void check_zero(const unsigned char *buf, size_t n)
         REQUIRE(buf[i] == 0);
 }
 
+static void check_ntru_encoding(const struct key *key)
+{
+    const struct profile *p = key->profile;
+    size_t pub, priv, len, sec;
+    sizes(p, &pub, &priv, &len, &sec);
+    unsigned char *pk = malloc(pub), *sk = malloc(priv), *ct = malloc(len);
+    unsigned char *ss = malloc(sec);
+    struct fault f = {0, INT32_MAX};
+    REQUIRE(pk && sk && ct && ss && pub == len && priv >= 2 * pub);
+    for (unsigned value = 3456; value <= 3457; ++value) {
+        memcpy(pk, key->public_key, pub);
+        pk[0] = (unsigned char)value;
+        pk[1] = (pk[1] & 0xf0) | (value >> 8);
+        REQUIRE(public_encoding(p, pk, pub) == (value < 3457));
+        memset(ct, 0xaa, len);
+        memset(ss, 0xaa, sec);
+        REQUIRE((p->encapsulate(ct, ss, pk, inject, &f) == 0) == (value < 3457));
+    }
+    check_zero(ct, len);
+    check_zero(ss, sec);
+    REQUIRE(!p->encapsulate(ct, ss, key->public_key, inject, &f));
+    for (size_t i = 0; i < 2; ++i) {
+        memcpy(sk, key->private_key, priv);
+        sk[(i + 1) * pub - 1] = 0xff;
+        memset(ss, 0xaa, sec);
+        REQUIRE(p->decapsulate(ss, ct, sk) != 0);
+        check_zero(ss, sec);
+    }
+    ct[len - 1] = 0xff;
+    memset(ss, 0xaa, sec);
+    REQUIRE(p->decapsulate(ss, ct, key->private_key) != 0);
+    check_zero(ss, sec);
+    cleanse(sk, priv);
+    free(sk);
+    free(pk);
+    free(ct);
+    free(ss);
+    printf("[TC-047][PASS] profile=%s canonical-boundary and cleared outputs\n", p->name);
+}
+
 static int check_entropy(const struct profile *p)
 {
     const unsigned char msg[] = "recovery";
@@ -155,6 +195,20 @@ static int check_entropy(const struct profile *p)
         REQUIRE(!p->decapsulate(other, out, sk) && !CRYPTO_memcmp(other, ss, sec));
     }
     REQUIRE(f.calls == 1);
+    /* TC-051. Flip one bit at reproducible positions in a valid output. */
+    unsigned state = 109;
+    for (int i = 0; i < 16; ++i) {
+        state = state * 1664525u + 1013904223u;
+        size_t pos = state % n;
+        unsigned char bit = (unsigned char)(1u << (state >> 29));
+        out[pos] ^= bit;
+        if (p->kind == SIGNATURE)
+            REQUIRE(p->verify(out, n, msg, sizeof(msg), pk) != 0);
+        else
+            REQUIRE(p->decapsulate(other, out, sk) != 0 || CRYPTO_memcmp(other, ss, sec));
+        out[pos] ^= bit;
+    }
+    printf("[TC-051][PASS] profile=%s seed=109 mutations=16\n", p->name);
     cleanse(sk, priv);
     cleanse(ss, sec);
     cleanse(other, sec);
@@ -194,6 +248,8 @@ int main(int argc, char **argv)
         }
         REQUIRE(key_validate(a, EVP_PKEY_KEYPAIR, OSSL_KEYMGMT_VALIDATE_FULL_CHECK));
         check_imports(a, b);
+        if (!strncmp(p->name, "NTRUplus", 8))
+            check_ntru_encoding(a);
         for (int j = 1; j <= 3; ++j) {
             fail_at = j;
             REQUIRE(!generate(&gen, NULL, NULL) && !fail_at);

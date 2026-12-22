@@ -24,6 +24,9 @@ cpmaddpackage(
   google/googletest
   VERSION
   1.17.0
+  # the commit of v1.17.0: a tag can be moved
+  GIT_TAG
+  52eb8108c5bdec04579160ae17225d66034bd723
   OPTIONS
   "INSTALL_GTEST OFF")
 # For Windows: prevents GTest from overriding your compiler's runtime library

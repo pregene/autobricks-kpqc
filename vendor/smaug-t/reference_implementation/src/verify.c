@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "ct.h"
 #include "verify.h"
 
 /*************************************************
@@ -23,7 +24,10 @@ int verify(const uint8_t *a, const uint8_t *b, size_t len) {
     for (i = 0; i < len; i++)
         r |= a[i] ^ b[i];
 
-    return (-(uint64_t)r) >> 63;
+    // The barrier hides that r < 256. Knowing it, clang computes r != 0 (in
+    // decapsulation, the result of the re-encryption check) with a
+    // conditional jump on targets without a conditional move (SPARC v8).
+    return (int)((0 - ct_value_barrier_u64(r)) >> 63);
 }
 
 /*************************************************
@@ -42,7 +46,11 @@ int verify(const uint8_t *a, const uint8_t *b, size_t len) {
 void cmov(uint8_t *r, const uint8_t *x, size_t len, uint8_t b) {
     size_t i;
 
-    b = -b;
+    // The barrier hides that b is 0 or 1. In decapsulation b is the result
+    // of verify(); a compiler that sees both (with link-time optimization)
+    // could otherwise turn the selection into a conditional jump on targets
+    // without a conditional move.
+    b = (uint8_t)ct_value_barrier_u32(0u - (uint32_t)b);
     for (i = 0; i < len; i++)
         r[i] ^= b & (r[i] ^ x[i]);
 }

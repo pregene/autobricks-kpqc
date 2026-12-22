@@ -55,7 +55,7 @@ const FIPS202_SYMBOLS: &[&str] = &[
     "shake256_squeezeblocks",
 ];
 
-fn base_build(prefix: &str) -> cc::Build {
+fn base_build() -> cc::Build {
     let mut build = cc::Build::new();
     build
         .std("c11")
@@ -64,6 +64,11 @@ fn base_build(prefix: &str) -> cc::Build {
         .warnings(true)
         .warnings_into_errors(true)
         .include("src/native");
+    build
+}
+
+fn prefixed_build(prefix: &str) -> cc::Build {
+    let mut build = base_build();
     for symbol in FIPS202_SYMBOLS {
         build.define(symbol, Some(format!("kpqc_{prefix}_{symbol}").as_str()));
     }
@@ -107,7 +112,7 @@ fn build_aimer(profile: &str) {
     } else {
         "field256.c"
     };
-    let mut build = base_build(&format!("aimer_{profile}"));
+    let mut build = prefixed_build(&format!("aimer_{profile}"));
     build.include(root).define("PARAMS", Some(profile)).define(
         "randombytes",
         Some(format!("kpqc_aimer_{profile}_randombytes").as_str()),
@@ -168,12 +173,12 @@ fn build_aimer(profile: &str) {
 
 fn build_haetae(profile: &str, mode: &str) {
     let root = "vendor/haetae/reference_implementation";
-    let mut build = base_build(&format!("haetae_{profile}"));
+    let mut build = base_build();
     build
         .include(Path::new(root).join("include"))
         .define("HAETAE_CONFIG_MODE", Some(mode))
         .define(
-            "randombytes",
+            "haetae_randombytes",
             Some(format!("kpqc_haetae_{profile}_randombytes").as_str()),
         );
     rename_wrapper(
@@ -197,11 +202,6 @@ fn build_haetae(profile: &str, mode: &str) {
         "fix_round",
         "hammingWeight_8",
         "polyfixfix_sub",
-        "sample_gauss",
-        "shake128_stream_init",
-        "shake256_absorb_thrice",
-        "shake256_absorb_twice",
-        "shake256_stream_init",
         "start_cube",
         "start_times_threehalves",
     ] {
@@ -237,7 +237,7 @@ fn build_haetae(profile: &str, mode: &str) {
 
 fn build_ntruplus(profile: &str) {
     let root = format!("vendor/ntruplus/NTRU+{profile}");
-    let mut build = base_build(&format!("ntruplus_{profile}"));
+    let mut build = prefixed_build(&format!("ntruplus_{profile}"));
     build
         .include(&root)
         .include(Path::new(&root).join("fips202"))
@@ -282,6 +282,8 @@ fn build_ntruplus(profile: &str) {
         "invntt",
         "ntt",
         "poly_baseinv",
+        "poly_add",
+        "poly_clear",
         "poly_basemul",
         "poly_basemul_add",
         "poly_cbd1",
@@ -304,13 +306,7 @@ fn build_ntruplus(profile: &str) {
     add_files(
         &mut build,
         &root,
-        &[
-            "kem.c",
-            "poly.c",
-            "ntt.c",
-            "symmetric.c",
-            "fips202/fips202.c",
-        ],
+        &["kem.c", "poly.c", "symmetric.c", "fips202/fips202.c"],
     );
     build.file("src/native/ntruplus.c");
     build.compile(&format!("kpqc_ntruplus_{profile}"));
@@ -318,12 +314,12 @@ fn build_ntruplus(profile: &str) {
 
 fn build_smaug_t(profile: &str, mode: &str) {
     let root = "vendor/smaug-t/reference_implementation";
-    let mut build = base_build(&format!("smaug_t_{profile}"));
+    let mut build = base_build();
     build
         .include(Path::new(root).join("include"))
         .define("SMAUGT_CONFIG_MODE", Some(mode))
         .define(
-            "randombytes",
+            "smaugt_randombytes",
             Some(format!("kpqc_smaug_t_{profile}_randombytes").as_str()),
         );
     rename_wrapper(

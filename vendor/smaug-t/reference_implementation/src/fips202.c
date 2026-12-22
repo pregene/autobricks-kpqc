@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "fips202.h"
+#include "secure_clear.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -44,7 +45,7 @@ static void store64(uint8_t x[8], uint64_t u) {
 }
 
 /* Keccak round constants */
-const uint64_t KeccakF_RoundConstants[NROUNDS] = {
+static const uint64_t KeccakF_RoundConstants[NROUNDS] = {
     (uint64_t)0x0000000000000001ULL, (uint64_t)0x0000000000008082ULL,
     (uint64_t)0x800000000000808aULL, (uint64_t)0x8000000080008000ULL,
     (uint64_t)0x000000000000808bULL, (uint64_t)0x0000000080000001ULL,
@@ -682,6 +683,7 @@ void shake128(uint8_t *out, size_t outlen, const uint8_t *in, size_t inlen) {
     outlen -= nblocks * SHAKE128_RATE;
     out += nblocks * SHAKE128_RATE;
     shake128_squeeze(out, outlen, &state);
+    smaugt_secure_clear(&state, sizeof(state));
 }
 
 /*************************************************
@@ -704,6 +706,7 @@ void shake256(uint8_t *out, size_t outlen, const uint8_t *in, size_t inlen) {
     outlen -= nblocks * SHAKE256_RATE;
     out += nblocks * SHAKE256_RATE;
     shake256_squeeze(out, outlen, &state);
+    smaugt_secure_clear(&state, sizeof(state));
 }
 
 /*************************************************
@@ -723,6 +726,7 @@ void sha3_256(uint8_t h[32], const uint8_t *in, size_t inlen) {
     KeccakF1600_StatePermute(s);
     for (i = 0; i < 4; i++)
         store64(h + 8 * i, s[i]);
+    smaugt_secure_clear(s, sizeof(s));
 }
 
 /*************************************************
@@ -742,4 +746,5 @@ void sha3_512(uint8_t h[64], const uint8_t *in, size_t inlen) {
     KeccakF1600_StatePermute(s);
     for (i = 0; i < 8; i++)
         store64(h + 8 * i, s[i]);
+    smaugt_secure_clear(s, sizeof(s));
 }

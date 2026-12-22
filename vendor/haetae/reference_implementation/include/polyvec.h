@@ -27,9 +27,6 @@ void polyveck_freeze2q(polyveck *v);
 #define polyveck_freeze HAETAE_NAMESPACE(polyveck_freeze)
 void polyveck_freeze(polyveck *v);
 
-#define polyveck_uniform_eta HAETAE_NAMESPACE(polyveck_uniform_eta)
-void polyveck_uniform_eta(polyveck *v, const uint8_t seed[HAETAE_CRHBYTES],
-                          uint16_t nonce);
 #define polyveck_expand_vecA HAETAE_NAMESPACE(polyveck_expand_vecA)
 void polyveck_expand_vecA(polyveck *v, const uint8_t seed[HAETAE_SEEDBYTES]);
 
@@ -124,8 +121,5 @@ void polyvecm_pointwise_acc_montgomery(poly *w, const polyvecm *u,
 #define polyvecmk_sk_singular_value                                            \
   HAETAE_NAMESPACE(polyvecmk_sk_singular_value)
 int64_t polyvecmk_sk_singular_value(const polyvecm *s1, const polyveck *s2);
-
-#define polyvecmk_sing_value HAETAE_NAMESPACE(polyvecmk_sing_value)
-int64_t polyvecmk_sing_value(const polyvecm *s1, const polyveck *s2);
 
 #endif /* !HAETAE_POLYVEC_H */

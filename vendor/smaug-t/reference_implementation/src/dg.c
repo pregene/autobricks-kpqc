@@ -2,6 +2,7 @@
 
 #include "dg.h"
 #include "fips202.h"
+#include "secure_clear.h"
 
 #include <string.h>
 
@@ -21,14 +22,14 @@ static void load64_littleendian(uint64_t *out, size_t outlen,
     unsigned int i, j, pos = 0;
     for (i = 0; i < outlen / 10; ++i) {
         for (j = 0; j < 10; j++) {
-            out[j] = ((uint64_t)(in[pos + j])) |
-                     ((uint64_t)(in[pos + 10 + j]) << 8) |
-                     ((uint64_t)(in[pos + 20 + j]) << 16) |
-                     ((uint64_t)(in[pos + 30 + j]) << 24) |
-                     ((uint64_t)(in[pos + 40 + j]) << 32) |
-                     ((uint64_t)(in[pos + 50 + j]) << 40) |
-                     ((uint64_t)(in[pos + 60 + j]) << 48) |
-                     ((uint64_t)(in[pos + 70 + j]) << 56);
+            out[10 * i + j] = ((uint64_t)(in[pos + j])) |
+                              ((uint64_t)(in[pos + 10 + j]) << 8) |
+                              ((uint64_t)(in[pos + 20 + j]) << 16) |
+                              ((uint64_t)(in[pos + 30 + j]) << 24) |
+                              ((uint64_t)(in[pos + 40 + j]) << 32) |
+                              ((uint64_t)(in[pos + 50 + j]) << 40) |
+                              ((uint64_t)(in[pos + 60 + j]) << 48) |
+                              ((uint64_t)(in[pos + 70 + j]) << 56);
         }
         pos += 80;
     }
@@ -80,13 +81,16 @@ int d_gaussian_poly(poly *op, const uint8_t *seed) {
             op->coeffs[i + k] =
                 ((s[0] >> k) & 0x01) | (((s[1] >> k) & 0x01) << 1);
             uint16_t sign = (x[9] >> k) & 0x01;
-            op->coeffs[i + k] =
-                (uint16_t)((uint32_t)(uint16_t)(((-sign) ^
-                           op->coeffs[i + k]) + sign)
-                           << SMAUGT_MODULUS_16_LOG_Q);
+            // scaled by a product: a left shift of a negative value is
+            // undefined in C
+            op->coeffs[i + k] = (((-sign) ^ op->coeffs[i + k]) + sign) *
+                                (1 << SMAUGT_MODULUS_16_LOG_Q);
         }
         j += SMAUGT_DG_RAND_BITS;
     }
+    smaugt_secure_clear(seed_temp, sizeof(seed_temp));
+    smaugt_secure_clear(buf, sizeof(buf));
+    smaugt_secure_clear(s, sizeof(s));
     return 0;
 }
 
@@ -111,4 +115,5 @@ void d_gaussian(polyvec *op, const uint8_t seed[SMAUGT_CRYPTO_BYTES]) {
         extseed[SMAUGT_CRYPTO_BYTES] = SMAUGT_K * i;
         d_gaussian_poly(&(op->vec[i]), extseed);
     }
+    smaugt_secure_clear(extseed, sizeof(extseed));
 }
