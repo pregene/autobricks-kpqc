@@ -61,22 +61,117 @@ plaintext private-key output. Unknown names and mismatched profiles fail.
 
 ## Source provenance
 
-The [vendor manifest](vendor/manifest.json) pins the exact download URLs,
-archive digests, revisions, profiles, license files and local patches.
-The [vector inventory](vendor/vectors.txt) pins the matching responses.
+Algorithm source may be adopted only from a pinned upstream revision with a
+matching specification and test-vector set. Each adopted revision must record
+the source URL, full commit ID or publisher distribution version, archive
+SHA-256, specification revision, license, vector provenance and local patches
+in the [vendor manifest](vendor/manifest.json). The [vector inventory](vendor/vectors.txt)
+records the matching responses and their digests.
 
-| Family | 1.0.9 source | Change from 1.0.8 |
-| --- | --- | --- |
-| [AIMer](https://github.com/samsungsds-opensource/AIMer) | V3.0 rowpar | Unchanged |
-| [HAETAE](https://www.kpqc.cryptolab.co.kr/haetae) | 1.2.1, specification 261204 | Replaces 1.1.2, updates sampling and cleanup |
-| [NTRU+](https://www.ntruplus.org/specification) | [Portable implementation](https://github.com/ntruplus/ntruplus/tree/0c648674f33c962bd067db0715cf2111f37916ea/Reference_Implementation), July 2026 specification | Checks canonical encodings and clears failed outputs |
-| [SMAUG-T](https://www.kpqc.cryptolab.co.kr/smaug-t) | 1.2.1, specification 261204 | Replaces 1.1.1, updates entropy failure handling and cleanup |
+The adopted upstream reference distributions for 1.0.9 are listed below.
 
-Check specification history and the publisher's distribution page before
-adopting source. Record a full revision for Git snapshots or a distribution
-version for publisher archives. Review notices, patches and test vectors
-before running the native and EVP suites. The NTRU+ import materializes the
-shared 768 files referenced from 864 and 1152 in the portable source tree.
+- [AIMer](https://github.com/samsungsds-opensource/AIMer) retains V3.0 rowpar.
+- [HAETAE](https://www.kpqc.cryptolab.co.kr/haetae) moves from 1.1.2 to 1.2.1
+  with updated sampling and secret cleanup.
+- [NTRU+](https://www.ntruplus.org/specification) uses the November 5
+  [portable implementation](https://github.com/ntruplus/ntruplus/tree/0c648674f33c962bd067db0715cf2111f37916ea/Reference_Implementation)
+  with canonical encoding checks and output clearing on failure.
+- [SMAUG-T](https://www.kpqc.cryptolab.co.kr/smaug-t) moves from 1.1.1 to 1.2.1
+  with updated randomness failure handling and secret cleanup.
+
+An upstream URL identifies a review source. The manifest determines which
+revision is used for a build.
+
+### Upstream revision records
+
+The following records identify the sources checked on 2026-12-23.
+AIMer and NTRU+ use full Git revisions. HAETAE and SMAUG-T use the
+publisher's versioned archives. The complete machine-readable records,
+including source and vector paths, are in `vendor/manifest.json`.
+
+```json
+[
+  {
+    "name": "AIMer",
+    "repository": "https://github.com/samsungsds-opensource/AIMer",
+    "branch": "main",
+    "checked_at": "2026-12-23",
+    "checked_timezone": "Asia/Seoul",
+    "upstream_head": "1453a7c3a76d763b23f6459a50bf815d8eb32dc0",
+    "distribution_label": "V3.0 rowpar",
+    "specification": "KS as identified by upstream README",
+    "archive_url": "https://github.com/samsungsds-opensource/AIMer/raw/1453a7c3a76d763b23f6459a50bf815d8eb32dc0/AIMer.zip",
+    "archive_sha256": "e9a6ad1c16eaaaf7abe6ae9f953b40d9c4addf1adedaca00539077d409682139",
+    "enabled_profiles": ["AIMer-128f", "AIMer-128s", "AIMer-192f", "AIMer-192s", "AIMer-256f", "AIMer-256s"],
+    "status": "adopted"
+  },
+  {
+    "name": "HAETAE",
+    "source_page": "https://www.kpqc.cryptolab.co.kr/haetae",
+    "checked_at": "2026-12-23",
+    "checked_timezone": "Asia/Seoul",
+    "distribution_version": "1.2.1",
+    "specification": "261204",
+    "archive_url": "https://drive.google.com/uc?export=download&id=1BtAKLJGRyk49aux6gXAV9mQXkIkQE8Ra",
+    "archive_sha256": "337dc78247124081efa27f23ae4fda2379c77367560430a7235f2beaffb83d29",
+    "enabled_profiles": ["HAETAE-2", "HAETAE-3", "HAETAE-5"],
+    "status": "adopted"
+  },
+  {
+    "name": "NTRU+",
+    "repository": "https://github.com/ntruplus/ntruplus",
+    "branch": "main",
+    "source_page": "https://www.ntruplus.org/specification",
+    "checked_at": "2026-12-23",
+    "checked_timezone": "Asia/Seoul",
+    "upstream_head": "0c648674f33c962bd067db0715cf2111f37916ea",
+    "specification": "2026-07-10",
+    "archive_url": "https://codeload.github.com/ntruplus/ntruplus/zip/0c648674f33c962bd067db0715cf2111f37916ea",
+    "archive_sha256": "0668a385c1900613874b8401d5b6640af3357d221a8dfb91c65e9b1ddfa12294",
+    "enabled_profiles": ["NTRUplus-768", "NTRUplus-864", "NTRUplus-1152"],
+    "status": "adopted"
+  },
+  {
+    "name": "SMAUG-T",
+    "source_page": "https://www.kpqc.cryptolab.co.kr/smaug-t",
+    "checked_at": "2026-12-23",
+    "checked_timezone": "Asia/Seoul",
+    "distribution_version": "1.2.1",
+    "specification": "261204",
+    "archive_url": "https://drive.google.com/uc?export=download&id=18luzoxVdVBA_RlfPC21BdKTYJz3zJn7N",
+    "archive_sha256": "3fc6b6bbf85d9f0bd9b96567bab339f781acd63642f93f2b2090caaced5b0fc9",
+    "enabled_profiles": ["SMAUG-T-1", "SMAUG-T-3", "SMAUG-T-5", "SMAUG-T-T"],
+    "status": "adopted"
+  }
+]
+```
+
+The NTRU+ import copies shared files from the 768 source tree into the
+864 and 1152 trees where the upstream archive uses relative links.
+
+The following diagram shows how upstream revisions are reviewed and adopted.
+
+```mermaid
+flowchart TD
+    A[Check specification and upstream distribution] --> B[Record commit or distribution version and check time]
+    B --> C[Download the source archive]
+    C --> D[Verify SHA-256 and license notices]
+    D --> E[Review specification and vector provenance]
+    E --> F[Import selected portable source under vendor]
+    F --> G[Record local patches and symbol namespaces]
+    G --> H[Run matching upstream KATs]
+    H --> I[Run OpenSSL EVP integration tests]
+    I --> J{All required tests pass?}
+    J -- No --> K[Keep revision unadopted]
+    J -- Yes --> L[Mark manifest revision adopted]
+    L --> M[Build a release from the pinned revision]
+    N[New upstream revision] --> O[Create a new review record]
+    O --> C
+```
+
+An upstream update never changes an adopted build implicitly. A new revision
+is a new review input and must repeat license, provenance, KAT and EVP
+verification before it replaces a pinned revision.
 
 ## Security requirements
 
@@ -532,7 +627,7 @@ changing either file. TC-046 checks the archive and runs the extracted
 binaries on both runtimes, including installation under a temporary root.
 No host installation is required.
 
-### Credential compatibility and detached signatures
+**Credential compatibility and detached signatures**
 
 For TC-053, set `BASELINE_MODULES` to an isolated 1.0.8 provider directory.
 Both directories must contain the loader name `autobricks-kpqc.so`.
