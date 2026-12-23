@@ -1,5 +1,80 @@
 # Autobricks KpqC Test Report
 
+## Version 1.0.12 — Binary compatibility and reproducibility
+
+2026-12-23 · [TC-058](test/TC-058-binary-matrix.md) · Unsigned local
+integration candidates. These results do not qualify the published 1.0.11
+archives. TC-057 below reports a separate Linux source build per runtime.
+
+### Fixed binaries across OpenSSL runtimes
+
+Each cell records the number of functional profiles that passed out of 16.
+Each row reused one extracted provider and benchmark, built with OpenSSL
+3.5.10 headers. The runner checked both SHA-256 digests before and after
+each execution and matched the loaded runtime version to the requested one.
+
+| Candidate | 3.0.2 | 3.1.8 | 3.2.6 | 3.3.7 | 3.4.8 | 3.5.10 | 3.6.5 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Ubuntu 22.04 amd64 | 16 | 16 | 16 | 16 | 16 | 16 | 16 |
+| Ubuntu 22.04 arm64 (emulated) | 16 | 16 | 16 | 16 | 16 | 16 | 16 |
+| Ubuntu 24.04 amd64 | 16 | 16 | 16 | 16 | 16 | 16 | 16 |
+| Ubuntu 24.04 arm64 (emulated) | 16 | 16 | 16 | 16 | 16 | 16 | 16 |
+| Windows x86_64 (native) | 16 | 16 | 16 | 16 | 16 | 16 | 16 |
+
+**35/35 combinations passed.** The three samples per profile produced
+1,680 samples across 560 profile runs. The benchmark exercises key generation,
+signature verification, KEM operations, public key exchange and rejection cases.
+The matrix does not cover TLS or X.509. The seven columns represent specific
+patch versions only. The 3.0.2 libraries were built from the upstream tag.
+The Ubuntu system OpenSSL package was not substituted for that build.
+
+### Build and archive evidence
+
+Rust 1.89.0, Python 3.12.8 and Docker on x86-64. Ubuntu 22.04 and 24.04
+build images used GCC for amd64 and the GNU AArch64 cross compiler for arm64.
+The Windows build used MinGW-w64 on Ubuntu 22.04. Linux tests ran in
+matching Ubuntu containers. Windows tests ran on Windows via WSL interop.
+The [manifest](package/manifest.json) records separate provider, benchmark
+and archive digests. The final two independent builds in this environment
+produced identical bytes for all five archives.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `autobricks-kpqc-1.0.12-ubuntu-22.04-amd64.tar.gz` | `529b617eb80c44f8caf2f8e13ed298b2711c8a1247cd30f1fb6705e11b9bbbd7` |
+| `autobricks-kpqc-1.0.12-ubuntu-22.04-arm64.tar.gz` | `bb51eb13803e7e03ecb783e2260174fea721827519f11516b083571175ed0738` |
+| `autobricks-kpqc-1.0.12-ubuntu-24.04-amd64.tar.gz` | `10bcb3b77d2a57be0b0d997508e1ee5db9d2cdd07307406f8a3e97daf851c429` |
+| `autobricks-kpqc-1.0.12-ubuntu-24.04-arm64.tar.gz` | `a9cb57e4002464a4b54f554d171344c4dfe99eaaf67ca70bf6473ea81b9e4a73` |
+| `autobricks-kpqc-1.0.12-windows-x86_64.zip` | `b2ef8415bdbc4a48b4ec9e567f47f501e6448603c7f4e7774220176a08f96b69` |
+
+Run the [Docker build procedure](README.md#rebuild-a-platform-candidate)
+and `python3 scripts/binary-matrix.py "$CONFIG"` to repeat the checks.
+The recorded hashes depend on the toolchain and packaging environment.
+
+### Failures and retests
+
+- The 1.0.11 tag retained 1.0.10 dependency and package metadata. Its
+  archive builder stopped with `Inconsistent KpqC dependency`. The 1.0.12
+  version check rejected each older file substituted individually from
+  that tag (manifest, dependency list, Cargo manifest, lockfile and package
+  README). It passed with the current files.
+- The initial Windows rebuild differed in PE timestamps and checksums.
+  Disabling linker timestamps for both binaries restored matching hashes.
+  The complete matrix passed again with the final ZIP.
+- Two earlier TC-046 runs stopped during certificate verification with
+  OpenSSL error 9 (certificate not yet valid). The full rerun passed
+  without disabling time validation. The cause remains unconfirmed.
+
+### Additional coverage for Ubuntu 22.04 amd64 only
+
+TC-046 verified 19 members and rejected ten altered archives. It passed
+staged installation and removal, provider separation, and DER and PEM
+persistence on OpenSSL 3.5.10 and 3.6.5. Each runtime verified nine roots,
+nine intermediates and 16 leaves, rejected 64 invalid chains and denied
+seven KEM signers. The production-only ML-DSA mTLS test across both
+runtimes passed 12 sessions with 24,000 messages and 72 expected rejections.
+These checks do not cover the other four packages. The original vendor
+ZIP files remain unavailable for TC-014.
+
 ## Version 1.0.12 — License packaging
 
 2026-12-23 · Ubuntu 22.04.5 amd64. The local archive check (TC-046)

@@ -55,7 +55,15 @@ HAETAE 2/3/5, NTRU+ 768/864/1152 and SMAUG-T 1/3/5/T.
 
 ## OpenSSL compatibility in development version 1.0.12
 
-Build against the headers and shared libraries of the selected runtime.
+The [binary matrix](test/TC-058-binary-matrix.md) tests five unsigned 1.0.12
+candidate packages built with OpenSSL 3.5.10 headers. Each package uses one
+fixed provider and benchmark across seven runtimes. See [REPORT.md](REPORT.md)
+for exact versions, artifact hashes and coverage.
+
+### Linux source compatibility
+
+The following table summarizes the 1.0.11 source tests. Each source build
+used the headers and shared libraries of the selected runtime.
 The production module provides nine signature profiles and seven EVP KEM
 profiles. It does not load another PQC provider. Streaming signature calls
 buffer the full message until finalization, so callers should bound input size.
@@ -73,6 +81,11 @@ do not require oqsprovider. See [TC-057](test/TC-057-openssl-compatibility.md)
 for setup, scope and evidence.
 
 ## Released builds
+
+Version 1.0.11 extended Linux source compatibility. Its published packages
+were tested on OpenSSL 3.5.10 at release time. The tag retained 1.0.10
+packaging metadata. The 1.0.12 candidate results apply only to the hashes in
+the [current package manifest](package/manifest.json).
 
 The **1.0.10 release** retains the production and experimental TLS split
 introduced in 1.0.8. Production supports encrypted key storage and X.509.
@@ -100,7 +113,7 @@ ML-DSA-65 and ML-DSA-87 with the OpenSSL default provider and require
 `X25519MLKEM768` in every TLS 1.3 session. The [test report](REPORT.md)
 records the four client/server combinations of OpenSSL 3.5.10 and 3.6.5.
 
-The Ubuntu 22.04 amd64 test archive is `autobricks-kpqc-1.0.10-ubuntu-22.04-amd64.tar.gz`.
+The 1.0.10 Ubuntu 22.04 amd64 test archive was `autobricks-kpqc-1.0.10-ubuntu-22.04-amd64.tar.gz`.
 See the [installation and usage guide](package/README.md) and
 [package verification results](REPORT.md#version-1010).
 The host supplies OpenSSL separately.
@@ -134,7 +147,7 @@ SHA-256, specification revision, license, vector provenance and local patches
 in the [vendor manifest](vendor/manifest.json). The [vector inventory](vendor/vectors.txt)
 records the matching responses and their digests.
 
-The adopted upstream reference distributions for 1.0.10 are listed below.
+The adopted upstream reference distributions for 1.0.12 are listed below.
 
 - [AIMer](https://github.com/samsungsds-opensource/AIMer) retains V3.0 rowpar.
 - [HAETAE](https://www.kpqc.cryptolab.co.kr/haetae) moves from 1.1.2 to 1.2.1
@@ -542,7 +555,7 @@ AIMer-128s have equal public key sizes.
 ### Installed module configuration
 
 For a versioned installation, the loader link `/usr/lib/autobricks-kpqc.so` resolves to
-`/usr/lib/autobricks/libautobricks_kpqc_1.0.10.so`. A component that loads it through an
+`/usr/lib/autobricks/libautobricks_kpqc_1.0.12.so`. A component that loads it through an
 OpenSSL configuration file keeps that configuration under
 `/etc/autobricks/kpqc/`. For example:
 
@@ -672,6 +685,29 @@ executables and Cargo targets. Each child checks its headers, loaded
 libcrypto and provider version. The validator leaves the primary build in
 `bin/providers/` and `bin/bm-kpqc`. The deterministic KAT generator and fault
 injection controls are confined to test programs.
+
+### Rebuild a platform candidate
+
+Run from a clean checkout in a Linux x86-64 environment with Docker, Rust
+1.89.0, the Rust target libraries, and the locked Cargo dependencies cached
+locally. Supply a build image with GCC, GNU Make and binutils for the
+selected Ubuntu version. Use the AArch64 GNU cross compiler for arm64.
+Use Ubuntu 22.04 with MinGW-w64 for Windows. The target OpenSSL 3.5.10
+prefix must contain `include/` and `lib/` with the appropriate link library.
+
+```sh
+python3 package/build-archive.py --check-version
+package/build-docker.sh "$PLATFORM" "$BUILD_IMAGE" "$OPENSSL_PREFIX"
+python3 package/build-archive.py --platform "$PLATFORM"
+```
+
+Use one of the five platform keys in [package/manifest.json](package/manifest.json).
+The Docker wrapper compiles production inputs into `bin/`. The archive builder
+checks the provider, benchmark, notices and final archive against reviewed
+SHA-256 values. It refuses different bytes at an existing destination.
+Build all five before running [TC-058](test/TC-058-binary-matrix.md).
+The Docker candidate procedure does not replace the upstream archive
+verification required for a production release.
 
 ### Production package verification
 

@@ -49,14 +49,6 @@
       "type": "file",
       "sha256": "fc50cdff5695ed2aedde871816fbd86cb0e33a3b315b25948489418dacd9c81a"
     },
-    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/third-party-licenses/OpenSSL-3.5.10-LICENSE.txt": {
-      "type": "file",
-      "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
-    },
-    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/third-party-licenses/README.md": {
-      "type": "file",
-      "sha256": "e7a1ce49e9cb31dea27342fed36153fc4d1e7eaf2e1184154fe5493e72a16cd6"
-    },
     "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/third-party-licenses/SMAUG-T-LICENSE.txt": {
       "type": "file",
       "sha256": "7ac028c9072ed4aac81a065f8f734e04e24d3000e4d6833f0f4e0ac1839f678f"
@@ -72,6 +64,41 @@
     "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/LICENSE": {
       "type": "file",
       "sha256": "6482378c8d173b4baed95f543b0af1be0f22d8d13a7d5342958cc33751c9b03f"
+    },
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/third-party-licenses/OpenSSL-3.5.10-LICENSE.txt": {
+      "type": "file",
+      "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+    },
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/third-party-licenses/README.md": {
+      "type": "file",
+      "sha256": "e7a1ce49e9cb31dea27342fed36153fc4d1e7eaf2e1184154fe5493e72a16cd6"
+    }
+  },
+  "platforms": {
+    "ubuntu-22.04-amd64": {
+      "benchmark": "34155114471b40624d7c7c5315fa15cc3fcf4cb7a8b5d0b3f8fbebc32e7e46fe",
+      "module": "553a1d5abb10ec84b5aab3c17a664f2bdcae927f22c2f128507236ccc606b32a",
+      "archive": "529b617eb80c44f8caf2f8e13ed298b2711c8a1247cd30f1fb6705e11b9bbbd7"
+    },
+    "ubuntu-22.04-arm64": {
+      "benchmark": "f59bdb1c4206a5711761fcbdb5eb554260fd2f11c9a43207726c4cf1e77cf932",
+      "module": "1ae2917694cf354f9c12a280678270c8e18f1436813840c3f41e76094045bb3d",
+      "archive": "bb51eb13803e7e03ecb783e2260174fea721827519f11516b083571175ed0738"
+    },
+    "ubuntu-24.04-amd64": {
+      "benchmark": "7729affbf4a1699b51c1a170b1c56a7df6271c2d11f9da9e934b99e92f936f3a",
+      "module": "56c3e0de0da8d976c95f7ad714c5d8d8cf3f38e52361831e527fc7f44f4eefff",
+      "archive": "10bcb3b77d2a57be0b0d997508e1ee5db9d2cdd07307406f8a3e97daf851c429"
+    },
+    "ubuntu-24.04-arm64": {
+      "benchmark": "d361dc5467b48e402fe9f71b0ef74b6c0399d7b36d5af7b519e9b8d1bc594293",
+      "module": "ddbec9e5446dca9c2f953c743d68c025579b3d2a10c2b27f278cff9ccec6d7f8",
+      "archive": "a9cb57e4002464a4b54f554d171344c4dfe99eaaf67ca70bf6473ea81b9e4a73"
+    },
+    "windows-x86_64": {
+      "module": "d8a2636881e4b38916b2f54643645235891a6bf5cddc0a170f9c46df84c55104",
+      "benchmark": "d7253456f31b726c028ac4bbd241e411e89857c06ee83448deda22eef2f670dc",
+      "archive": "b2ef8415bdbc4a48b4ec9e567f47f501e6448603c7f4e7774220176a08f96b69"
     }
   }
 }

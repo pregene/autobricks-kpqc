@@ -1,7 +1,7 @@
 # Autobricks KpqC Test Cases
 
 This document defines the complete functional and performance test scope for
-Autobricks KpqC 1.0.12. See [TC-057](test/TC-057-openssl-compatibility.md) for the extended OpenSSL matrix. Test evidence and measured results are recorded in
+Autobricks KpqC 1.0.12. See [TC-057](test/TC-057-openssl-compatibility.md) for source compatibility and [TC-058](test/TC-058-binary-matrix.md) for packaged binary compatibility. Test evidence and measured results are recorded in
 `REPORT.md`.
 
 ## Profile matrix
