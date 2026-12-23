@@ -30,7 +30,7 @@ def check(ok, detail):
         raise SystemExit(f"[X509][FAIL] {detail}")
 
 
-def run(operation, *args, reject=False):
+def run(operation, *args, reject=False, expected_error=None):
     reading = operation in ("verify", "pkeyutl") or (operation == "x509" and "-new" not in args)
     binary, modules, env = READER if reading else WRITER
     cmd = [binary, operation, "-provider-path", modules, "-provider", "default",
@@ -42,6 +42,9 @@ def run(operation, *args, reject=False):
         if operation == "verify":
             check(result.returncode == 2 and b"verification failed" in result.stderr,
                   "expected a certificate validation failure")
+            if expected_error is not None:
+                check(f"error {expected_error} at".encode() in result.stderr,
+                      f"expected X.509 error {expected_error}")
         else:
             check(result.returncode == 1, f"{operation} expected rejection, status={result.returncode}")
     elif result.returncode:
@@ -85,10 +88,14 @@ def issue(label, issuer, extensions, serial):
         "-out", label + ".pem")
 
 
-def verify(leaf, root, intermediate, *opts, reject=False):
+def verify(leaf, root, intermediate, *, reject=False, offset=3600, expected_error=None):
+    # Use an interior point in the two-day validity interval, even if
+    # the host clock steps backwards during a run.
+    when = str(int(time.time()) + offset)
     chain = ["-untrusted", intermediate + ".pem"] if intermediate else []
     result = run("verify", "-x509_strict", "-check_ss_sig", "-no-CApath", "-no-CAstore",
-                 "-CAfile", root + ".pem", *chain, *opts, leaf + ".pem", reject=reject)
+                 "-CAfile", root + ".pem", *chain, "-attime", when, leaf + ".pem",
+                 reject=reject, expected_error=expected_error)
     if not reject:
         check(b": OK" in result, "certificate verification")
 
@@ -133,7 +140,7 @@ def suite():
         generate(root, signer)
         run("req", "-new", "-config", os.devnull, "-key", root + ".key",
             *PASSWORD, "-subj", "/CN=" + root, "-out", root + ".csr")
-        run("req", "-verify", "-noout", "-in", root + ".csr")
+        run("req", "-verify", "-config", os.devnull, "-noout", "-in", root + ".csr")
         print(f"[TC-057][PASS] signer={signer} csr=verified", flush=True)
         run("req", "-new", "-x509", "-config", os.devnull, "-key", root + ".key",
             *PASSWORD, "-subj", "/CN=" + root, "-days", "4", "-set_serial", str(i+1),
@@ -170,18 +177,19 @@ def suite():
               f"operation={'signature' if signing else 'KEM'} depth=3", flush=True)
         verify(leaf, root, None, reject=True)
         verify(leaf, f"root-{(signer + 1) % len(SIGNERS)}", ca, reject=True)
-        verify(leaf, root, ca, "-attime", str(int(time.time()) + 3 * 86400), reject=True)
+        verify(leaf, root, ca, reject=True, offset=-86400, expected_error=9)
+        verify(leaf, root, ca, reject=True, offset=3 * 86400, expected_error=10)
         Path("leaf.der").write_bytes(der[:-1] + bytes([der[-1] ^ 1]))
         run("x509", "-inform", "DER", "-in", "leaf.der", "-out", "tampered.pem")
         verify("tampered", root, ca, reject=True)
         if not signing:
             run("req", "-new", "-x509", "-config", os.devnull, "-key", leaf + ".key",
                 *PASSWORD, "-subj", "/CN=invalid", "-out", "invalid.pem", reject=True)
-        print(f"[TC-040][PASS] profile={profile} missing_ca wrong_root expired tampered", flush=True)
+        print(f"[TC-040][PASS] profile={profile} missing_ca wrong_root premature expired tampered", flush=True)
     for label, samples in timings.items():
         print(f"[X509][TIME] operation={label} count={len(samples)} "
               f"mean_ms={sum(samples) / len(samples) / 1e6:.3f}")
-    print("[X509][RESULT] PASS roots=9 intermediates=9 leaves=16 rejected_chains=64 kem_signers_denied=7")
+    print("[X509][RESULT] PASS roots=9 intermediates=9 leaves=16 rejected_chains=80 kem_signers_denied=7")
 
 
 def main():

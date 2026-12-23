@@ -1,5 +1,98 @@
 # Autobricks KpqC Test Report
 
+## Version 1.0.13 — Streaming regression and package isolation
+
+2026-12-23 · Unsigned integration candidates. This build adds a C regression
+fixture and test runners. The production callbacks in `src/provider/stream.h`
+are unchanged from 1.0.12.
+
+### Linux x86-64 source tests
+
+| Check | OpenSSL 3.5.10 | OpenSSL 3.6.5 |
+| --- | --- | --- |
+| Reference and provider known-answer tests | 1,600 each | 1,600 each |
+| [TC-059](test/TC-059-stream.md) release-linked fixture | 9/9 | 9/9 |
+| TC-059 with C ASan, UBSan and leak detection | 9/9 | 9/9 |
+| Rust ASan with leak detection | 4/4 | 4/4 |
+| TC-030 TSan shared and mixed workloads under GDB | 10/10 | 10/10 |
+| TC-055 heap bytes after warmup and after 100 rounds | 435,600 → 435,600 | 431,296 → 431,296 |
+
+TC-059 exercised fragmented 65,537-byte input, empty and invalid input,
+length overflow, failed buffer growth and duplication, recovery, deep copies,
+short output, tampering and 100 reset/copy/free cycles per profile. No
+sanitizer diagnostics were reported in completed runs. Direct TSan launches
+failed at startup with unexpected memory mappings. The same executables
+completed under GDB with address randomization enabled, after retries.
+These observations cover the exercised paths only.
+
+The initial TC-014 run lacked the original ZIPs. A separate rerun verified
+the four pinned downloads and reproduced all four patched source trees.
+TC-015 counted 1,600 cases. The exhaustive TC-032/033 exchange passed 252
+messages across four ordered runtime pairs, nine signatures and seven KEMs.
+
+Initial X.509 runs encountered a missing default configuration and
+not-yet-valid certificates. The CSR check now uses an explicit empty
+configuration. TC-040 checks valid chains one hour inside the test window,
+requires error 9 before issuance and error 10 after expiry, and retains
+the missing intermediate, wrong root and tampering checks.
+
+Each runtime completed 12 local mTLS sessions with production and test
+providers and rejected 72 negative cases. The nine private schemes used
+the separate test build. The concurrency check reached 32 workers.
+
+### Extracted binaries
+
+[TC-058](test/TC-058-binary-matrix.md) ran the same provider and benchmark
+on OpenSSL 3.0.2, 3.1.8, 3.2.6, 3.3.7, 3.4.8, 3.5.10 and 3.6.5. Each run
+passed 16 functional profiles and collected 48 samples. The 35 runs cover
+560 profile executions and 1,680 samples.
+
+[TC-060](test/TC-060-package-boundary.md) used OpenSSL 3.5.10. The last
+two columns report the number of private TLS signatures for default,
+explicit API and configuration-file loading, in that order.
+
+| Platform | TC-058 runtimes | Production | Separate test control |
+| --- | --- | --- | --- |
+| Ubuntu 22.04 amd64 | 7/7 | 0 / 0 / 0 | 0 / 9 / 9 |
+| Ubuntu 22.04 arm64 (emulated) | 7/7 | 0 / 0 / 0 | 0 / 9 / 9 |
+| Ubuntu 24.04 amd64 | 7/7 | 0 / 0 / 0 | 0 / 9 / 9 |
+| Ubuntu 24.04 arm64 (emulated) | 7/7 | 0 / 0 / 0 | 0 / 9 / 9 |
+| Windows x86_64 (native via WSL) | 7/7 | 0 / 0 / 0 | 0 / 9 / 9 |
+
+All 30 probes passed. No production module exposed a capability callback
+or accepted any of the nine private TLS names. ML-DSA-44 and X25519MLKEM768
+remained selectable. The four test markers and ASan/TSan initialization
+symbols were absent from the extracted modules and benchmarks.
+
+TC-046 additionally exercised staged installation and removal on Ubuntu
+22.04 amd64 using the extracted package. Both runtimes passed nine root
+and intermediate pairs, 16 leaves, 80 invalid chain checks and seven denied
+KEM signing attempts each. Production ML-DSA mTLS over X25519MLKEM768
+passed 12 sessions, 24,000 messages and 72 rejection checks across the four
+ordered runtime pairs. This scope applies only to the amd64 22.04 archive.
+
+### Rebuild evidence
+
+Two separate Docker builds produced identical bytes for all ten binary
+inputs and five archives. The builder verified [the manifest](package/manifest.json).
+
+| Archive | SHA-256 |
+| --- | --- |
+| `autobricks-kpqc-1.0.13-ubuntu-22.04-amd64.tar.gz` | `bf4016922bd42d50fd108bf003b515d6bb66956f1a7b317e1dde391dd40e551c` |
+| `autobricks-kpqc-1.0.13-ubuntu-22.04-arm64.tar.gz` | `46db06dd1f776011c767a6190c239dcf331992102d14e6a21e77c88846b98773` |
+| `autobricks-kpqc-1.0.13-ubuntu-24.04-amd64.tar.gz` | `b1e838a5823afe92c53328406bf17a1f1c316a7b485c50cc19a3eccd910ec451` |
+| `autobricks-kpqc-1.0.13-ubuntu-24.04-arm64.tar.gz` | `aa00d6e2a3aaeb0211edeada48e6ece49ab5147f01c5acf73e2c484352d77a43` |
+| `autobricks-kpqc-1.0.13-windows-x86_64.zip` | `e824b9d186ad345567ff6ef15eac20718875c45034c08ece39ad00dbff5f4e65` |
+
+### Retrospective checks on 1.0.12
+
+The TC-059 fixture also passed against 1.0.12 on both runtimes, with nine
+profiles each in release and ASan/UBSan builds. TC-060 repeated all 30
+probes on the five original 1.0.12 archives listed below, using matching
+1.0.12 controls. Each platform had the same 0/0/0 and 0/9/9 results.
+The initial 1.0.12 validation stopped during X.509 tests. The completed
+regression above applies to 1.0.13. No 1.0.12 archive was replaced.
+
 ## Version 1.0.12 — Binary compatibility and reproducibility
 
 2026-12-23 · [TC-058](test/TC-058-binary-matrix.md) · Unsigned local

@@ -53,9 +53,9 @@ implementations, an OpenSSL EVP benchmark and validation cases. The provider
 exposes every upstream parameter set: AIMer 128f/128s/192f/192s/256f/256s,
 HAETAE 2/3/5, NTRU+ 768/864/1152 and SMAUG-T 1/3/5/T.
 
-## OpenSSL compatibility in development version 1.0.12
+## OpenSSL compatibility in development version 1.0.13
 
-The [binary matrix](test/TC-058-binary-matrix.md) tests five unsigned 1.0.12
+The [binary matrix](test/TC-058-binary-matrix.md) tests five unsigned 1.0.13
 candidate packages built with OpenSSL 3.5.10 headers. Each package uses one
 fixed provider and benchmark across seven runtimes. See [REPORT.md](REPORT.md)
 for exact versions, artifact hashes and coverage.
@@ -84,7 +84,7 @@ for setup, scope and evidence.
 
 Version 1.0.11 extended Linux source compatibility. Its published packages
 were tested on OpenSSL 3.5.10 at release time. The tag retained 1.0.10
-packaging metadata. The 1.0.12 candidate results apply only to the hashes in
+packaging metadata. The 1.0.13 candidate results apply only to the hashes in
 the [current package manifest](package/manifest.json).
 
 The **1.0.10 release** retains the production and experimental TLS split
@@ -147,7 +147,7 @@ SHA-256, specification revision, license, vector provenance and local patches
 in the [vendor manifest](vendor/manifest.json). The [vector inventory](vendor/vectors.txt)
 records the matching responses and their digests.
 
-The adopted upstream reference distributions for 1.0.12 are listed below.
+The adopted upstream reference distributions for 1.0.13 are listed below.
 
 - [AIMer](https://github.com/samsungsds-opensource/AIMer) retains V3.0 rowpar.
 - [HAETAE](https://www.kpqc.cryptolab.co.kr/haetae) moves from 1.1.2 to 1.2.1
@@ -555,7 +555,7 @@ AIMer-128s have equal public key sizes.
 ### Installed module configuration
 
 For a versioned installation, the loader link `/usr/lib/autobricks-kpqc.so` resolves to
-`/usr/lib/autobricks/libautobricks_kpqc_1.0.12.so`. A component that loads it through an
+`/usr/lib/autobricks/libautobricks_kpqc_1.0.13.so`. A component that loads it through an
 OpenSSL configuration file keeps that configuration under
 `/etc/autobricks/kpqc/`. For example:
 

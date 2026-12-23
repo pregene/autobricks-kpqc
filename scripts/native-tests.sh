@@ -35,6 +35,9 @@ if [ "${3:-}" != "--compat-only" ]; then
         compile_test memory_usage
         timeout 340 "$out/memory_usage" "$out/providers"
     fi
+    echo "TEST CATEGORY: TC-059 STREAMING SIGNATURE CALLBACKS"
+    compile_test stream "$archive"
+    timeout 120 "$out/stream"
     echo "TEST CATEGORY: TC-018 TC-021 TC-028 TC-054 KEY VALIDATION, RECOVERY AND ERASURE"
     compile_test key_validation "$archive"
     timeout 340 "$out/key_validation" "$out/providers"

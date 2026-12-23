@@ -1,8 +1,11 @@
 # Autobricks KpqC Test Cases
 
 This document defines the complete functional and performance test scope for
-Autobricks KpqC 1.0.12. See [TC-057](test/TC-057-openssl-compatibility.md) for source compatibility and [TC-058](test/TC-058-binary-matrix.md) for packaged binary compatibility. Test evidence and measured results are recorded in
+Autobricks KpqC 1.0.13. See [TC-057](test/TC-057-openssl-compatibility.md) for source compatibility and [TC-058](test/TC-058-binary-matrix.md) for packaged binary compatibility. Test evidence and measured results are recorded in
 `REPORT.md`.
+
+See [TC-059](test/TC-059-stream.md) for streaming signature regression and
+[TC-060](test/TC-060-package-boundary.md) for package isolation.
 
 ## Profile matrix
 
@@ -195,7 +198,7 @@ output and exit status. Exclude key bytes, passwords and secrets.
 | TC-037 | **Issue KpqC CA certificates.** Generate separate root and intermediate keys for each AIMer and HAETAE profile. Sign the root and issue the intermediate. Verify both with strict extension and root signature checks. | Nine self-signed roots and nine issuing CAs verify. Retain the signer rows. |
 | TC-038 | **Verify three-certificate paths.** Rotate the nine issuers across all 16 leaf profiles. Provide the root as the sole trust anchor and the intermediate as untrusted. Verify the leaf, convert PEM to DER and back, compare bytes and verify again. | 16 valid paths before and after conversion. Record each subject profile and issuer. |
 | TC-039 | **Use certified keys in fresh processes.** Compare extracted and original SPKI. Verify a fresh signature and reject an altered message, or encapsulate and decapsulate using the restored recipient key. | Nine signing profiles and seven KEMs pass. Each KEM produces equal 32-byte secrets. Retain the operation rows. |
-| TC-040 | **Reject invalid chains and KEM signing.** Remove the intermediate, replace the trust anchor, advance the check time past leaf expiry and change a signature byte, one fault at a time. Attempt self-signing with each KEM. | 64 certificate verification failures and seven denied signing attempts. Record the per-profile rows and X509 summary. |
+| TC-040 | **Reject invalid chains and KEM signing.** Remove the intermediate, replace the trust anchor, check before issuance and after leaf expiry and change a signature byte, one fault at a time. Attempt self-signing with each KEM. | 80 certificate verification failures and seven denied signing attempts. Record the per-profile rows and X509 summary. |
 
 ## TLS 1.3 mutual authentication in 1.0.8
 

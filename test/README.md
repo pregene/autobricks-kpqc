@@ -60,5 +60,7 @@
 | TC-056 | Verify compiler instrumentation and run Rust ASan tests. | [Rust ASan](../TESTCASE.md#tc-056--rust-addresssanitizer) |
 | TC-057 | Verify OpenSSL 3.0 through 3.6 interoperability. | [Compatibility](TC-057-openssl-compatibility.md) |
 | TC-058 | Run unchanged packages with seven OpenSSL runtimes. | [Binary matrix](TC-058-binary-matrix.md) |
+| TC-059 | Check streaming signature state and allocation failures. | [Streaming callbacks](TC-059-stream.md) |
+| TC-060 | Check TLS test isolation on all packages. | [Package boundaries](TC-060-package-boundary.md) |
 
-[TESTCASE.md](../TESTCASE.md) and the linked specifications define all 58 cases.
+[TESTCASE.md](../TESTCASE.md) and the linked specifications define all 60 cases.
