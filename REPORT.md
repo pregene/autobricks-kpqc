@@ -1,5 +1,14 @@
 # Autobricks KpqC Test Report
 
+## Version 1.0.12 — License packaging
+
+2026-12-23 · Ubuntu 22.04.5 amd64. The local archive check (TC-046)
+verified all 19 members, including LICENSE and the third-party notices.
+The extracted benchmark passed all 16 profiles with one sample each on
+OpenSSL 3.5.10 and 3.6.5. TC-015 checked the inventory of 1,600 cases.
+TC-014 could not repeat source archive comparisons because the four
+upstream ZIP files were unavailable. No release assets were replaced.
+
 ## Version 1.0.11 development — TC-057
 
 Linux x86-64, 2026-12-23. Each build used its matching OpenSSL installation.

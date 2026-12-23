@@ -1,9 +1,9 @@
 [package]
 name = "autobricks-kpqc"
-version = "1.0.11"
+version = "1.0.12"
 edition = "2024"
 rust-version = "1.85"
-license = "Proprietary"
+license = "MIT"
 description = "Autobricks OpenSSL provider for KpqC algorithms"
 publish = false
 

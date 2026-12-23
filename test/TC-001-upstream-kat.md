@@ -15,7 +15,7 @@ the corresponding known-answer vectors before provider integration.
 ## Procedure
 
 1. Compare each pinned revision or distribution version, archive SHA-256 and license notice with the
-   manifest and `license/` records.
+   manifest and `third-party-licenses/` records.
 2. Build the portable reference implementation outside the repository tree.
 3. Generate the KAT response for each enabled profile.
 4. Compare the generated response byte-for-byte with the vendored response.

@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (work / "scripts").mkdir()
     verifier = work / "scripts/verify-vendor.py"
     shutil.copyfile(root / "scripts" / verifier.name, verifier)
-    for directory in ("vendor", "license"):
+    for directory in ("vendor", "third-party-licenses"):
         shutil.copytree(root / directory, work / directory)
 
     def verify(reason=None):

@@ -1,73 +1,77 @@
 {
-  "module": "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/usr/lib/autobricks/libautobricks_kpqc_1.0.10.so",
-  "benchmark": "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/bm-kpqc",
+  "module": "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/usr/lib/autobricks/libautobricks_kpqc_1.0.12.so",
+  "benchmark": "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/bm-kpqc",
   "members": {
-    "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64": {
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64": {
       "type": "dir"
     },
-    "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/license": {
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/third-party-licenses": {
       "type": "dir"
     },
-    "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/usr": {
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/usr": {
       "type": "dir"
     },
-    "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/usr/lib": {
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/usr/lib": {
       "type": "dir"
     },
-    "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/usr/lib/autobricks": {
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/usr/lib/autobricks": {
       "type": "dir"
     },
-    "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/usr/lib/autobricks/libautobricks_kpqc_1.0.10.so": {
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/usr/lib/autobricks/libautobricks_kpqc_1.0.12.so": {
       "type": "file",
-      "sha256": "b4a78947560066d6a7257c3fafb084856fd34b3142bba8300b0bcf3173e54cfb"
+      "sha256": "553a1d5abb10ec84b5aab3c17a664f2bdcae927f22c2f128507236ccc606b32a"
     },
-    "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/bm-kpqc": {
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/bm-kpqc": {
       "type": "file",
-      "sha256": "90bb05708b755a7afc087e93971ad3173d6a63bddd96a8f2f8a66db88a70d2a9"
+      "sha256": "34155114471b40624d7c7c5315fa15cc3fcf4cb7a8b5d0b3f8fbebc32e7e46fe"
     },
-    "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/README.md": {
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/README.md": {
       "type": "file",
-      "sha256": "23b12a264721bb68d53e9fab761546e29b87961d804d9aad318f1060be73f6b9"
+      "sha256": "b97ef8811e47afb23751fa3612d149b1513c8dd5b3bbb2fbf04dfe00a340cfb3"
     },
-    "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/DEPENDENCIES.md": {
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/DEPENDENCIES.md": {
       "type": "file",
-      "sha256": "c46a7884f0039cceb2dacf69c036988f9370754e27217a694aa9c4663e3ca537"
+      "sha256": "34952a34949d2b70a64b4079cff3efd961da3173d81be4d56642428d5e61f3ea"
     },
-    "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/license/AIMer-LICENSE.txt": {
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/third-party-licenses/AIMer-LICENSE.txt": {
       "type": "file",
       "sha256": "7a22465ddc0a06bec9ce1ad8a1dc2772906e7ae628d1c34ec602cb6c54ae1a45"
     },
-    "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/license/AIMer-NOTICE.txt": {
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/third-party-licenses/AIMer-NOTICE.txt": {
       "type": "file",
       "sha256": "013ac247dc09911bb544c851bb30afa205192afa795b0a6cf73c04f2faef04cc"
     },
-    "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/license/HAETAE-LICENSE.txt": {
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/third-party-licenses/HAETAE-LICENSE.txt": {
       "type": "file",
       "sha256": "2e785334ce49fd9b5ed8cae8af2fca7c614d5ca290ecaac8ba3fade5a79fe0d0"
     },
-    "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/license/NTRUplus-LICENSE.txt": {
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/third-party-licenses/NTRUplus-LICENSE.txt": {
       "type": "file",
       "sha256": "fc50cdff5695ed2aedde871816fbd86cb0e33a3b315b25948489418dacd9c81a"
     },
-    "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/license/OpenSSL-3.5.10-LICENSE.txt": {
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/third-party-licenses/OpenSSL-3.5.10-LICENSE.txt": {
       "type": "file",
       "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
     },
-    "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/license/README.md": {
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/third-party-licenses/README.md": {
       "type": "file",
       "sha256": "e7a1ce49e9cb31dea27342fed36153fc4d1e7eaf2e1184154fe5493e72a16cd6"
     },
-    "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/license/SMAUG-T-LICENSE.txt": {
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/third-party-licenses/SMAUG-T-LICENSE.txt": {
       "type": "file",
       "sha256": "7ac028c9072ed4aac81a065f8f734e04e24d3000e4d6833f0f4e0ac1839f678f"
     },
-    "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/autobricks-kpqc.so": {
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/autobricks-kpqc.so": {
       "type": "symlink",
-      "target": "usr/lib/autobricks/libautobricks_kpqc_1.0.10.so"
+      "target": "usr/lib/autobricks/libautobricks_kpqc_1.0.12.so"
     },
-    "autobricks-kpqc-1.0.10-ubuntu-22.04-amd64/usr/lib/libautobricks_kpqc.so": {
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/usr/lib/libautobricks_kpqc.so": {
       "type": "symlink",
-      "target": "autobricks/libautobricks_kpqc_1.0.10.so"
+      "target": "autobricks/libautobricks_kpqc_1.0.12.so"
+    },
+    "autobricks-kpqc-1.0.12-ubuntu-22.04-amd64/LICENSE": {
+      "type": "file",
+      "sha256": "6482378c8d173b4baed95f543b0af1be0f22d8d13a7d5342958cc33751c9b03f"
     }
   }
 }

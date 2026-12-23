@@ -13,8 +13,8 @@
       "archive_sha256": "e9a6ad1c16eaaaf7abe6ae9f953b40d9c4addf1adedaca00539077d409682139",
       "source_path": "vendor/aimer",
       "license_files": [
-        "license/AIMer-LICENSE.txt",
-        "license/AIMer-NOTICE.txt"
+        "third-party-licenses/AIMer-LICENSE.txt",
+        "third-party-licenses/AIMer-NOTICE.txt"
       ],
       "enabled_profiles": [
         "AIMer-128f",
@@ -40,7 +40,7 @@
       "distribution_version": "1.2.1",
       "source_path": "vendor/haetae",
       "license_files": [
-        "license/HAETAE-LICENSE.txt"
+        "third-party-licenses/HAETAE-LICENSE.txt"
       ],
       "enabled_profiles": [
         "HAETAE-2",
@@ -64,7 +64,7 @@
       "archive_sha256": "0668a385c1900613874b8401d5b6640af3357d221a8dfb91c65e9b1ddfa12294",
       "source_path": "vendor/ntruplus",
       "license_files": [
-        "license/NTRUplus-LICENSE.txt"
+        "third-party-licenses/NTRUplus-LICENSE.txt"
       ],
       "enabled_profiles": [
         "NTRUplus-768",
@@ -88,7 +88,7 @@
       "distribution_version": "1.2.1",
       "source_path": "vendor/smaug-t",
       "license_files": [
-        "license/SMAUG-T-LICENSE.txt"
+        "third-party-licenses/SMAUG-T-LICENSE.txt"
       ],
       "enabled_profiles": [
         "SMAUG-T-1",

@@ -56,7 +56,7 @@ def main():
     for name, target in links.items():
         if members.get(name) != {"type": "symlink", "target": target}:
             fail(f"incorrect or missing loader link {name}")
-    for name in ("README.md", "DEPENDENCIES.md", "license/README.md"):
+    for name in ("LICENSE", "README.md", "DEPENDENCIES.md", "third-party-licenses/README.md"):
         if members.get(f"{root}/{name}", {}).get("type") != "file":
             fail(f"missing package document {name}")
     for name, entry in members.items():

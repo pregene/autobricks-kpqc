@@ -33,6 +33,7 @@ def main():
         raise SystemExit("Inconsistent benchmark dependency")
     subprocess.run(["sha256sum", "--check", "SHA256SUMS"], cwd=ROOT / "bin", check=True)
     files = {
+        "LICENSE": ROOT / "LICENSE",
         f"usr/lib/autobricks/{library}": BIN / library,
         "bm-kpqc": BIN / "bm-kpqc",
         "README.md": ROOT / "package/README.md",
@@ -41,7 +42,7 @@ def main():
     for notice in ("AIMer-LICENSE.txt", "AIMer-NOTICE.txt", "HAETAE-LICENSE.txt",
                    "NTRUplus-LICENSE.txt", "SMAUG-T-LICENSE.txt",
                    "OpenSSL-3.5.10-LICENSE.txt", "README.md"):
-        files[f"license/{notice}"] = ROOT / "license" / notice
+        files[f"third-party-licenses/{notice}"] = ROOT / "third-party-licenses" / notice
     inputs = {}
     for name, source in files.items():
         if source.is_symlink() or not source.is_file():
@@ -54,7 +55,7 @@ def main():
         archive = Path(work) / (root + ".tar.gz")
         with gzip.GzipFile(str(archive), "wb", mtime=0) as zipped, \
                 tarfile.open(fileobj=zipped, mode="w", format=tarfile.USTAR_FORMAT) as tar:
-            for directory in ("", "/license", "/usr", "/usr/lib", "/usr/lib/autobricks"):
+            for directory in ("", "/third-party-licenses", "/usr", "/usr/lib", "/usr/lib/autobricks"):
                 header = tarfile.TarInfo(root + directory)
                 header.type, header.mode = tarfile.DIRTYPE, 0o755
                 tar.addfile(header)

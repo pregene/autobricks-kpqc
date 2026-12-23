@@ -53,7 +53,7 @@ implementations, an OpenSSL EVP benchmark and validation cases. The provider
 exposes every upstream parameter set: AIMer 128f/128s/192f/192s/256f/256s,
 HAETAE 2/3/5, NTRU+ 768/864/1152 and SMAUG-T 1/3/5/T.
 
-## OpenSSL compatibility in development version 1.0.11
+## OpenSSL compatibility in development version 1.0.12
 
 Build against the headers and shared libraries of the selected runtime.
 The production module provides nine signature profiles and seven EVP KEM
@@ -919,7 +919,10 @@ repository-root `ERROR.md` before use.
 
 ## Licenses
 
+Autobricks KpqC original code is available under the [MIT License](LICENSE).
+Third-party components retain their respective licenses.
+
 Verified third-party license texts and source-identification hashes are kept
-in [license/README.md](license/README.md). Distribution packaging must carry
+in [third-party-licenses/README.md](third-party-licenses/README.md). Distribution packaging must carry
 the notices required by the exact source and OpenSSL revisions included in
 that build.
