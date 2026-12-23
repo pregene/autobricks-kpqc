@@ -1,5 +1,50 @@
 # Autobricks KpqC Test Report
 
+## Version 1.0.11 development — TC-057
+
+Linux x86-64, 2026-12-23. Each build used its matching OpenSSL installation.
+The compatibility runner checked production identity, DER and PEM round trips,
+independent process exchange, certificate operations and a one-sample benchmark.
+
+| OpenSSL | Production profiles | Verified CSRs | TLS 1.3 mTLS |
+| --- | --- | --- | --- |
+| 3.0.2 | 16 PASS | 9 PASS | Excluded |
+| 3.1.8 | 16 PASS | 9 PASS | Excluded |
+| 3.2.6 | 16 PASS | 9 PASS | PASS with Autobricks PQC |
+| 3.3.7 | 16 PASS | 9 PASS | PASS with Autobricks PQC |
+| 3.4.8 | 16 PASS | 9 PASS | PASS with Autobricks PQC |
+| 3.5.10 | 16 PASS | 9 PASS | PASS with native OpenSSL |
+| 3.6.5 | 16 PASS | 9 PASS | PASS with native OpenSSL |
+
+Each X.509 run verified nine roots, nine intermediates and 16 leaves,
+rejected 64 invalid chains and denied all seven KEM signers. The CSR checks
+used AES-256-CBC encrypted private keys. Both directions passed certificate
+and process exchange for 3.0.2 with 3.6.5 and 3.2.6 with 3.5.10.
+Four Rust unit tests and the native key validation, recovery and erasure
+probe passed on 3.0.2.
+
+| mTLS endpoints | Successful sessions | Expected rejections |
+| --- | ---: | ---: |
+| 3.2.6 and 3.5.10 | 48 | 288 |
+| 3.3.7 and 3.5.10 | 48 | 288 |
+| 3.4.8 and 3.5.10 | 48 | 288 |
+| 3.5.10 and 3.6.5 | 48 | 288 |
+
+Each matrix includes both same-version controls and both cross-version
+directions over local sockets. All negotiated X25519MLKEM768. Each matrix
+included 12 ML-DSA sessions with the production KPQC module present and
+36 AIMer or HAETAE sessions using the explicitly enabled test module.
+Autobricks PQC 1.0.4 supplied the older endpoints with ML-DSA and the hybrid
+group (module SHA-256 `4d85cfb5de2ca418d3b8e5ee01a48330dd8be289dcc5a0bdfc35bf004be21b16`).
+NTRU+ and SMAUG-T were exercised as EVP KEMs only.
+
+Initial failures included a 3.0 certificate key mismatch, missing streaming
+signature callbacks, CLI encapsulation options and newer header definitions.
+The reruns used public component comparison for certificate keys, buffered
+signature updates, EVP encapsulation on older readers and compatible API
+definitions. This run did not repeat the full release KAT, sanitizer,
+memory usage or packaging suites.
+
 ## Version 1.0.10
 
 Ubuntu 22.04 amd64, 2026-12-23. Both runtimes passed 1,600 adapter

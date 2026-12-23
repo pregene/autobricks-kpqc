@@ -58,5 +58,6 @@
 | TC-054 | Verify private key erasure immediately before deallocation. | [Key erasure](../TESTCASE.md#tc-054--private-key-erasure) |
 | TC-055 | Track RSS, PSS and glibc heap use after EVP rounds. | [Memory use](../TESTCASE.md#tc-055--memory-use) |
 | TC-056 | Verify compiler instrumentation and run Rust ASan tests. | [Rust ASan](../TESTCASE.md#tc-056--rust-addresssanitizer) |
+| TC-057 | Verify OpenSSL 3.0 through 3.6 interoperability. | [Compatibility](TC-057-openssl-compatibility.md) |
 
-[TESTCASE.md](../TESTCASE.md) defines the current acceptance criteria for all 56 cases.
+[TESTCASE.md](../TESTCASE.md) and the linked specifications define all 57 cases.

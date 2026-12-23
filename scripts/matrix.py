@@ -14,8 +14,10 @@ args = parser.parse_args()
 if len(args.endpoints) not in (3, 6):
     parser.error("expected one or two triples")
 targets = list(zip(*[iter(args.endpoints)] * 3))
-if len(targets) == 2 and {v[:4] for _, _, v in targets} != {"3.5.", "3.6."}:
-    parser.error("expected both OpenSSL 3.5 and 3.6")
+versions = [v for _, _, v in targets]
+if len(set(versions)) != len(versions) or any(
+        not v.startswith(tuple(f"3.{minor}." for minor in range(0, 7))) for v in versions):
+    parser.error("expected distinct OpenSSL 3.0 through 3.6 runtimes")
 
 signatures = [f"AIMer-{bits}{mode}" for bits in (128, 192, 256) for mode in "fs"]
 signatures += ["HAETAE-2", "HAETAE-3", "HAETAE-5"]

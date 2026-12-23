@@ -16,6 +16,9 @@
 #error "KPQC_TEST_MTLS must be 0 or 1"
 #endif
 #if KPQC_TEST_MTLS
+#if OPENSSL_VERSION_MINOR < 2
+#error "test-mtls requires provider TLS signature support in OpenSSL 3.2 or later"
+#endif
 #include <openssl/prov_ssl.h>
 #endif
 #include <stdint.h>
@@ -81,6 +84,8 @@ struct generation_context {
 struct operation_context {
     struct provider_context *provider;
     struct key *key;
+    unsigned char *message;
+    size_t length, capacity;
 };
 
 static void cleanse(void *pointer, size_t length)
@@ -486,7 +491,14 @@ static void *new_operation(void *provider, const char *properties)
     return context;
 }
 
-static void free_operation(void *context) { free(context); }
+static void reset_message(struct operation_context *op);
+
+static void free_operation(void *context)
+{
+    if (context)
+        reset_message(context);
+    free(context);
+}
 
 static int operation_init(void *operation_data, void *key_data,
                           const OSSL_PARAM parameters[])
@@ -495,6 +507,7 @@ static int operation_init(void *operation_data, void *key_data,
     (void)parameters;
     if (operation == NULL || key_data == NULL)
         return 0;
+    reset_message(operation);
     operation->key = key_data;
     return 1;
 }
@@ -547,7 +560,14 @@ static int verify_message(void *operation_data, const unsigned char *signature,
                operation->key->public_key) == 0;
 }
 
+#include "stream.h"
+
 static const OSSL_DISPATCH signature_functions[] = {
+    { OSSL_FUNC_SIGNATURE_DUPCTX, (void (*)(void))duplicate_operation },
+    { OSSL_FUNC_SIGNATURE_DIGEST_SIGN_UPDATE, (void (*)(void))update_message },
+    { OSSL_FUNC_SIGNATURE_DIGEST_SIGN_FINAL, (void (*)(void))finish_sign },
+    { OSSL_FUNC_SIGNATURE_DIGEST_VERIFY_UPDATE, (void (*)(void))update_message },
+    { OSSL_FUNC_SIGNATURE_DIGEST_VERIFY_FINAL, (void (*)(void))finish_verify },
     { OSSL_FUNC_SIGNATURE_NEWCTX, (void (*)(void))new_operation },
     { OSSL_FUNC_SIGNATURE_SIGN_INIT, (void (*)(void))operation_init },
     { OSSL_FUNC_SIGNATURE_SIGN, (void (*)(void))sign_message },

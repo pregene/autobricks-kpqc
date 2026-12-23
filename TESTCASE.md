@@ -1,7 +1,7 @@
 # Autobricks KpqC Test Cases
 
 This document defines the complete functional and performance test scope for
-Autobricks KpqC 1.0.10. Test evidence and measured results are recorded in
+Autobricks KpqC 1.0.11. See [TC-057](test/TC-057-openssl-compatibility.md) for the extended OpenSSL matrix. Test evidence and measured results are recorded in
 `REPORT.md`.
 
 ## Profile matrix
@@ -30,7 +30,7 @@ run is incomplete when any listed profile is skipped.
 
 - Objective: prove that the Rust library and native adapters handle successful
   operations, malformed input and entropy failure safely.
-- Preconditions: Rust 1.85 or later, a C11 compiler and OpenSSL 3.5 or 3.6 headers and
+- Preconditions: Rust 1.85 or later, a C11 compiler and OpenSSL 3.0 through 3.6 headers and
   libraries.
 - Procedure: run `cargo test` with successful and failing entropy callbacks.
 - Expected result: all native tests pass; failed randomized operations do not

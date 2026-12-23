@@ -48,6 +48,9 @@ def run(operation, *args, reject=False):
         # All input paths are test-local. Never print key material or passphrases.
         raise SystemExit(f"[X509][FAIL] {operation} status={result.returncode} "
                          f"reason={result.stderr.decode(errors='replace')[:350]}")
+    if not reject and operation == "req" and "-verify" in args:
+        # Older CLI versions can exit successfully after failed verification.
+        check(b"verify OK" in result.stderr + result.stdout, "CSR signature")
     if not reject:
         label = operation
         if operation == "pkeyutl":
@@ -101,6 +104,10 @@ def exercise(label, signing):
             "-in", "message", "-sigfile", "signature")
         run("pkeyutl", "-verify", "-rawin", "-pubin", "-inkey", "from-cert.pub",
             "-in", "altered", "-sigfile", "signature", reject=True)
+    elif use_evp_kem:
+        _, modules, env = READER
+        subprocess.run([modules.parent / "certified_kem", modules, label + ".key"],
+                       env=env, check=True, timeout=45, stdin=subprocess.DEVNULL)
     else:
         run("pkeyutl", "-encap", "-pubin", "-inkey", "from-cert.pub", "-out", "ct",
             "-secret", "sent")
@@ -124,6 +131,10 @@ def suite():
         root, ca = f"root-{i}", f"ca-{i}"
         print(f"[TC-037][START] signer={signer}", flush=True)
         generate(root, signer)
+        run("req", "-new", "-config", os.devnull, "-key", root + ".key",
+            *PASSWORD, "-subj", "/CN=" + root, "-out", root + ".csr")
+        run("req", "-verify", "-noout", "-in", root + ".csr")
+        print(f"[TC-057][PASS] signer={signer} csr=verified", flush=True)
         run("req", "-new", "-x509", "-config", os.devnull, "-key", root + ".key",
             *PASSWORD, "-subj", "/CN=" + root, "-days", "4", "-set_serial", str(i+1),
             "-addext", "basicConstraints=critical,CA:TRUE,pathlen:1",
@@ -174,11 +185,13 @@ def suite():
 
 
 def main():
+    global use_evp_kem
     versions = []
     for binary, _, env in (WRITER, READER):
         result = subprocess.check_output([binary, "version"], env=env, timeout=10)
         versions.append(result.decode().strip())
     print(f"[X509][RUNTIME] writer={versions[0]} reader={versions[1]}", flush=True)
+    use_evp_kem = int(versions[1].split()[1].split(".")[1]) < 5
     old_mask = os.umask(0o077)
     try:
         with tempfile.TemporaryDirectory() as temp:

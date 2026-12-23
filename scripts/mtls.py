@@ -54,11 +54,17 @@ def runtime_env(lib, modules):
 
 
 def identities(work, openssl, target, profile):
-    out, lib, _ = target
+    out, lib, version = target
+    providers = ["-provider", "default", "-provider", "autobricks-kpqc"]
+    if int(version.split(".")[1]) < 5:
+        module = Path(os.environ.get("KPQC_PQC_MODULE", ""))
+        if not module.is_absolute() or not module.is_file():
+            raise SystemExit("[MTLS][FAIL] set KPQC_PQC_MODULE to the absolute PQC module path")
+        providers.extend(["-provider", module])
 
     def run(operation, *args):
         subprocess.run([openssl, operation, "-provider-path", out / "providers",
-                        "-provider", "default", "-provider", "autobricks-kpqc", *args],
+                        *providers, *args],
                        cwd=work, env=runtime_env(lib, out / "providers"),
                        timeout=30, check=True, stdin=subprocess.DEVNULL)
 
@@ -135,8 +141,10 @@ def main():
         parser.error("expected one or two runtime triples")
     targets = [(Path(out).resolve(), Path(lib).resolve(), v)
                for out, lib, v in zip(*[iter(args.targets)] * 3)]
-    if len(targets) == 2 and {v[:4] for _, _, v in targets} != {"3.5.", "3.6."}:
-        parser.error("expected OpenSSL 3.5 and 3.6")
+    versions = [v for _, _, v in targets]
+    if len(set(versions)) != len(versions) or any(
+            not v.startswith(tuple(f"3.{minor}." for minor in range(2, 7))) for v in versions):
+        parser.error("expected distinct OpenSSL 3.2 through 3.6 runtimes")
     source = (ROOT / "src/provider/profiles.h").read_text()
     profiles = re.findall(r'"((?:AIMer|HAETAE)-[\w]+)",\s*\d+,\s*"([0-9.]+)"', source)
     if len(profiles) != 9 or len(dict(profiles)) != 9 or len({v for _, v in profiles}) != 9:

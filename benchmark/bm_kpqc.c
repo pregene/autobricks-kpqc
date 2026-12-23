@@ -12,8 +12,8 @@
 #include <string.h>
 #include <time.h>
 
-#if OPENSSL_VERSION_MAJOR != 3 || OPENSSL_VERSION_MINOR < 5
-#error "bm-kpqc requires OpenSSL 3.5 or later in the 3.x series"
+#if OPENSSL_VERSION_MAJOR != 3 || OPENSSL_VERSION_MINOR > 6
+#error "bm-kpqc requires OpenSSL 3.0 through 3.6"
 #endif
 
 #ifndef AUTOBRICKS_KPQC_VERSION
@@ -133,7 +133,7 @@ static EVP_PKEY *round_trip_public_key(OSSL_LIB_CTX *library_context,
         goto cleanup;
     if (exported == NULL || exported[0].key == NULL || exported[1].key != NULL ||
         EVP_PKEY_todata(source, EVP_PKEY_KEYPAIR, &keypair) > 0 || keypair != NULL ||
-        EVP_PKEY_todata(source, EVP_PKEY_PRIVATE_KEY, &keypair) > 0 || keypair != NULL)
+        EVP_PKEY_todata(source, (EVP_PKEY_KEY_PARAMETERS | OSSL_KEYMGMT_SELECT_PRIVATE_KEY), &keypair) > 0 || keypair != NULL)
         goto cleanup;
     ERR_clear_error();
     context = EVP_PKEY_CTX_new_from_name(library_context, name, PROPERTIES);

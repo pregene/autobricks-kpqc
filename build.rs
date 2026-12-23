@@ -364,7 +364,7 @@ fn build_smaug_t(profile: &str, mode: &str) {
 fn build_provider() {
     let openssl_directory = env::var_os("OPENSSL_DIR")
         .map(PathBuf::from)
-        .expect("OPENSSL_DIR must identify an OpenSSL 3.5 or 3.6 installation");
+        .expect("OPENSSL_DIR must identify an OpenSSL 3.0 through 3.6 installation");
     let include_directory = openssl_directory.join("include");
     let library_directory = env::var_os("OPENSSL_LIBDIR")
         .map(PathBuf::from)

@@ -36,6 +36,11 @@ static int register_profiles(const OSSL_CORE_HANDLE *handle,
 static int match_key(const void *left, const void *right, int selection)
 {
     const struct key *a = left, *b = right;
+    /* OpenSSL 3.0 requests KEYPAIR for X509_check_private_key even though
+     * the certificate contains only the public component. */
+    if (a && b && (selection & OSSL_KEYMGMT_SELECT_PUBLIC_KEY) &&
+        (!a->private_key || !b->private_key))
+        selection &= ~OSSL_KEYMGMT_SELECT_PRIVATE_KEY;
     if (!a || !b || a->profile != b->profile || !key_has(a, selection) ||
         !key_has(b, selection))
         return 0;

@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "provider/pqc.h"
 #include <unistd.h>
 
 #define STR1(v) #v
@@ -135,6 +136,9 @@ int main(int argc, char **argv)
     int server = strcmp(role, "server") == 0;
     int ml_dsa = strncmp(argv[4], "mldsa", 5) == 0;
     int code = 1;
+#if OPENSSL_VERSION_MINOR < 5
+    OSSL_PROVIDER *pqc = NULL;
+#endif
     SSL_CTX *ctx = NULL;
     SSL *ssl = NULL;
     OSSL_PROVIDER *base = NULL, *kpqc = NULL;
@@ -149,6 +153,10 @@ int main(int argc, char **argv)
             !strcmp(OpenSSL_version(OPENSSL_VERSION_STRING), argv[3]));
     REQUIRE(OSSL_PROVIDER_set_default_search_path(NULL, argv[2]));
     base = OSSL_PROVIDER_load(NULL, "default");
+#if OPENSSL_VERSION_MINOR < 5
+    pqc = load_pqc(NULL);
+    REQUIRE(pqc);
+#endif
     kpqc = ml_dsa ? OSSL_PROVIDER_load(NULL, "autobricks-kpqc")
                   : OSSL_PROVIDER_load_ex(NULL, "autobricks-kpqc", options);
     REQUIRE(base && kpqc && OSSL_PROVIDER_get_params(kpqc, info) && version &&
@@ -208,7 +216,14 @@ int main(int argc, char **argv)
     REQUIRE(SSL_version(ssl) == TLS1_3_VERSION && !SSL_session_reused(ssl));
     REQUIRE(SSL_get_verify_result(ssl) == X509_V_OK && SSL_get0_peer_certificate(ssl));
     REQUIRE(negotiated && !strcmp(negotiated, "X25519MLKEM768"));
-    REQUIRE(SSL_get0_peer_signature_name(ssl, &scheme) && scheme && !strcmp(scheme, argv[4]));
+#ifdef SSL_get0_peer_signature_name
+    REQUIRE(SSL_get0_peer_signature_name(ssl, &scheme));
+#else
+    int peer_nid = NID_undef;
+    REQUIRE(SSL_get_peer_signature_type_nid(ssl, &peer_nid) == 1);
+    scheme = OBJ_nid2sn(peer_nid);
+#endif
+    REQUIRE(scheme && !strcmp(scheme, argv[4]));
     REQUIRE(sk_X509_num(SSL_get0_verified_chain(ssl)) == 3);
     if (strcmp(scenario, "ok")) {
         /* TLS 1.3 clients can finish locally before receiving the server alert. */
@@ -245,6 +260,9 @@ done:
     SSL_free(ssl);
     SSL_CTX_free(ctx);
     OSSL_PROVIDER_unload(kpqc);
+#if OPENSSL_VERSION_MINOR < 5
+    OSSL_PROVIDER_unload(pqc);
+#endif
     OSSL_PROVIDER_unload(base);
     return code;
 }

@@ -59,7 +59,7 @@ static void check_imports(struct key *a, struct key *b)
             input[1].key = OSSL_PKEY_PARAM_PRIV_KEY;
             break;
         case 7:
-            selection = EVP_PKEY_PRIVATE_KEY;
+            selection = (EVP_PKEY_KEY_PARAMETERS | OSSL_KEYMGMT_SELECT_PRIVATE_KEY);
             break;
         case 8:
             selection = EVP_PKEY_KEYPAIR;
@@ -79,7 +79,7 @@ static void check_imports(struct key *a, struct key *b)
     }
     REQUIRE(!key_import(copy, EVP_PKEY_PUBLIC_KEY, NULL));
     REQUIRE(!key_import(a, EVP_PKEY_PUBLIC_KEY, valid));
-    REQUIRE(!key_import_types(EVP_PKEY_KEYPAIR) && !key_export_types(EVP_PKEY_PRIVATE_KEY));
+    REQUIRE(!key_import_types(EVP_PKEY_KEYPAIR) && !key_export_types((EVP_PKEY_KEY_PARAMETERS | OSSL_KEYMGMT_SELECT_PRIVATE_KEY)));
     fail_at = 1;
     REQUIRE(!key_import(copy, EVP_PKEY_PUBLIC_KEY, valid) && !fail_at);
     REQUIRE(!memcmp(copy->public_key, a->public_key, n));

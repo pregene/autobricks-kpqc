@@ -6,6 +6,8 @@
 #include <openssl/ssl.h>
 #include <stdio.h>
 #include <string.h>
+#include "provider/pqc.h"
+#include "provider/compat.h"
 
 #define STR1(v) #v
 #define STR(v) STR1(v)
@@ -78,6 +80,9 @@ int main(int argc, char **argv)
     int active = test && opt_in, status = 1;
     OSSL_LIB_CTX *libctx = OSSL_LIB_CTX_new();
     OSSL_PROVIDER *base = NULL, *kpqc = NULL;
+#if OPENSSL_VERSION_MINOR < 5
+    OSSL_PROVIDER *pqc = NULL;
+#endif
     SSL_CTX *ssl = NULL;
     struct observed o = {0, 0};
     char *name = NULL, *version = NULL;
@@ -95,6 +100,10 @@ int main(int argc, char **argv)
     if (!strcmp(argv[4], "config"))
         REQUIRE(OSSL_LIB_CTX_load_config(libctx, argv[5]));
     base = OSSL_PROVIDER_load(libctx, "default");
+#if OPENSSL_VERSION_MINOR < 5
+    pqc = load_pqc(libctx);
+    REQUIRE(pqc);
+#endif
     kpqc = !strcmp(argv[4], "yes") ?
         OSSL_PROVIDER_load_ex(libctx, "autobricks-kpqc", options) :
         OSSL_PROVIDER_load(libctx, "autobricks-kpqc");
@@ -127,6 +136,9 @@ int main(int argc, char **argv)
 done:
     SSL_CTX_free(ssl);
     OSSL_PROVIDER_unload(kpqc);
+#if OPENSSL_VERSION_MINOR < 5
+    OSSL_PROVIDER_unload(pqc);
+#endif
     OSSL_PROVIDER_unload(base);
     OSSL_LIB_CTX_free(libctx);
     return status;

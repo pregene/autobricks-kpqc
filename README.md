@@ -13,12 +13,67 @@ algorithms selected by the Korean Post-Quantum Cryptography competition:
 The project repository and provider identity are `autobricks-kpqc`. The
 loadable provider module is named `autobricks-kpqc.so` on Linux.
 
+## OpenSSL provider architecture
+
+```text
+OpenSSL
+├── Default Provider
+│   ├── RSA / ECDSA / AES
+│   ├── ML-DSA          (3.5+)
+│   ├── ML-KEM          (3.5+)
+│   └── X25519MLKEM768  (3.5+)
+│
+├── autobricks-pqc.so
+│   ├── ML-DSA          (3.0–3.4)
+│   ├── ML-KEM          (3.0–3.4)
+│   └── X25519MLKEM768  (3.2–3.4)
+│
+└── autobricks-kpqc.so
+    ├── AIMer
+    ├── HAETAE
+    ├── NTRU+
+    └── SMAUG-T
+```
+
+| OpenSSL | Default Provider | Autobricks PQC | Autobricks KPQC |
+| --- | --- | --- | --- |
+| 3.0–3.1 | Required | Standard PQC algorithms | KPQC algorithms |
+| 3.2–3.4 | Required | Standard PQC algorithms and hybrid key exchange | KPQC algorithms |
+| 3.5–3.6 | Required | Not required | KPQC algorithms |
+
+Keep the default provider active. On OpenSSL 3.0–3.4, load
+`autobricks-pqc.so` for standard PQC algorithms. On OpenSSL 3.5 and later,
+the default provider supplies them and `autobricks-pqc.so` registers no
+algorithms. Load `autobricks-kpqc.so` independently for Korean PQC algorithms.
+
 ## Status
 
 The repository contains a Rust `cdylib` provider, pinned portable C reference
 implementations, an OpenSSL EVP benchmark and validation cases. The provider
 exposes every upstream parameter set: AIMer 128f/128s/192f/192s/256f/256s,
 HAETAE 2/3/5, NTRU+ 768/864/1152 and SMAUG-T 1/3/5/T.
+
+## OpenSSL compatibility in development version 1.0.11
+
+Build against the headers and shared libraries of the selected runtime.
+The production module provides nine signature profiles and seven EVP KEM
+profiles. It does not load another PQC provider. Streaming signature calls
+buffer the full message until finalization, so callers should bound input size.
+
+| OpenSSL | Keys, signatures, KEM and X.509 | TLS 1.3 mTLS test |
+| --- | --- | --- |
+| 3.0–3.1 | All 16 profiles | Excluded |
+| 3.2–3.4 | All 16 profiles | Autobricks PQC supplies ML-DSA and X25519MLKEM768 |
+| 3.5–3.6 | All 16 profiles | OpenSSL default supplies ML-DSA and X25519MLKEM768 |
+
+Only the separate test module built with `test-mtls` on 3.2 or later
+advertises private AIMer and HAETAE TLS identifiers with explicit opt-in.
+NTRU+ and SMAUG-T are available through EVP only. The compatibility tests
+do not require oqsprovider. See [TC-057](test/TC-057-openssl-compatibility.md)
+for setup, scope and evidence.
+
+## Released builds
+
 The **1.0.10 release** retains the production and experimental TLS split
 introduced in 1.0.8. Production supports encrypted key storage and X.509.
 The nine private-use TLS schemes require the isolated test build.
@@ -50,8 +105,7 @@ See the [installation and usage guide](package/README.md) and
 [package verification results](REPORT.md#version-1010).
 The host supplies OpenSSL separately.
 
-The initial implementation target is Linux x86-64 with OpenSSL 3.5 or later
-in the OpenSSL 3.x series. Support for another operating system,
+The development target is Linux x86-64 with OpenSSL 3.0 through 3.6. Support for another operating system,
 architecture, OpenSSL release or parameter set is not implied until that
 combination has a recorded functional test result.
 
@@ -213,11 +267,11 @@ production approval.
 - Linux x86-64;
 - Rust 1.85 or later;
 - a C11 compiler; and
-- an OpenSSL 3.5.x or 3.6.x installation containing headers and shared libraries.
+- an OpenSSL 3.0 through 3.6 installation containing headers and shared libraries.
 
 The OpenSSL headers used for compilation and the OpenSSL runtime library must
 belong to the same installation. Set `OPENSSL_PREFIX` to that installation
-prefix; do not point it at the system OpenSSL 3.0 installation.
+prefix and set `OPENSSL_LIBDIR` for a multiarch library directory.
 
 ### Build from source
 
@@ -552,8 +606,9 @@ decapsulation through EVP, as applicable.
 
 ### Development validation
 
-From the repository root, set `OPENSSL_PREFIX` to the selected OpenSSL 3.5.x
-or 3.6.x installation. The runner detects `lib64` or `lib` and accepts
+From the repository root, set `OPENSSL_PREFIX` to the selected OpenSSL
+installation. For 3.2–3.4 endpoints set `KPQC_PQC_MODULE` to the absolute
+path of the tested `autobricks-pqc.so`. The runner detects `lib64` or `lib` and accepts
 `--openssl-libdir` to override the library directory.
 
 ```bash
@@ -697,8 +752,9 @@ on a local socket pair. The test creates fresh root, intermediate, server
 and client identities in a private temporary directory.
 
 - **Authentication** uses one signature profile throughout each chain and
-  for both TLS CertificateVerify signatures. The default provider supplies
-  ML-DSA-44, ML-DSA-65 and ML-DSA-87. The KpqC provider supplies AIMer
+  for both TLS CertificateVerify signatures. Autobricks PQC on 3.2–3.4 and the
+  default provider on 3.5–3.6 supply ML-DSA-44, ML-DSA-65 and ML-DSA-87.
+  The experimental KpqC test module supplies AIMer
   and HAETAE.
 - **Key exchange** uses the OpenSSL hybrid group `X25519MLKEM768`.
   No classical fallback is permitted. NTRU+ and SMAUG-T remain separate
