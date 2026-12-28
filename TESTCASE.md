@@ -1,12 +1,9 @@
 # Autobricks KpqC Test Cases
 
 This document defines the complete functional and performance test scope for
-Autobricks KpqC 1.0.14. See [TC-057](test/TC-057-openssl-compatibility.md) for source compatibility and [TC-058](test/TC-058-binary-matrix.md) for packaged binary compatibility. Test evidence and measured results are recorded in
-`REPORT.md`.
-
-See [TC-059](test/TC-059-stream.md) for streaming signature regression and
-[TC-060](test/TC-060-package-boundary.md) for package isolation.
-[TC-061](test/TC-061-provider-post.md) covers module integrity and startup tests.
+Autobricks KpqC 1.0.14. The [test case registry](test/README.md) lists
+TC-001 through TC-061. [REPORT.md](REPORT.md) records test evidence and
+measured results.
 
 ## Profile matrix
 
@@ -361,3 +358,181 @@ Rust tests to run, exit successfully and produce no sanitizer finding.
 Retain compiler identity, IR evidence and test status. This check covers
 the project crate. The precompiled standard library and external OpenSSL
 are outside its instrumentation scope.
+
+## TC-057 — OpenSSL compatibility
+
+**Objective.** Verify the production provider on OpenSSL 3.0 through 3.6 and test TLS
+interoperability on 3.2 through 3.6. This targeted suite excludes release
+packaging, sanitizers, performance qualification and the full KAT suite.
+
+**Preconditions.** Use the build prerequisites in the README and matching headers, CLI and
+shared libraries for each prefix. For any 3.2–3.4 TLS endpoint, export
+`KPQC_PQC_MODULE` with the absolute path to the Autobricks PQC 1.0.4 module.
+Allow local socket pairs. Use distinct patch versions for paired tests.
+
+**Procedure.** Run the first command per installation. Run the second for each pair.
+Use `--openssl-libdir` and `--peer-libdir` for nonstandard library layouts.
+
+```sh
+scripts/validate.sh --compat-only --openssl-prefix "$OPENSSL_PREFIX"
+scripts/validate.sh --compat-only --openssl-prefix "$OPENSSL_PREFIX" --peer-prefix "$PEER_PREFIX"
+```
+
+**Acceptance.** All 16 profiles complete key persistence, independent process exchange,
+certificate validation and one benchmark sample. Nine signers create and verify CSRs and issue chains.
+All seven KEM recipients recover matching secrets and cannot issue certificates.
+Use the EVP probe for older readers without CLI encapsulation. Reject altered
+chains and mismatched keys. Paired runs read certificates in both directions.
+
+Exclude TLS when either endpoint is below 3.2. Otherwise require TLS 1.3 with
+X25519MLKEM768, three production ML-DSA controls and nine experimental
+AIMer / HAETAE profiles. Require six rejected handshakes per successful
+session. The production KPQC module must exclude private TLS capabilities.
+
+**Evidence.** Keep the CLI and library versions, module identities, per-profile results,
+certificate counts, applicable handshake and rejection totals, and the
+TC-057 PASS line. Record exclusions and failures in REPORT.md.
+
+## TC-058 — Packaged binary compatibility
+
+**Objective.** Run each unchanged integration package against seven OpenSSL runtimes.
+Keep this evidence separate from TC-057, which rebuilds against each version.
+
+**Preconditions.** Use a Linux x86-64 WSL host with Python 3.12, Docker with ARM64 emulation,
+Windows executable interop, and the matching OpenSSL shared libraries.
+Provide the five archives in `build/` and a private JSON configuration.
+The `images` object maps each Ubuntu platform in `package/manifest.json`
+to its matching Docker image. Each of `amd64`, `arm64` and `windows` maps
+all seven version strings below to absolute paths. Use the directory
+containing libcrypto.so.3 on Linux and the complete path to libcrypto-3-x64.dll
+on Windows. Set `windows_temp` to a writable Windows directory mounted in WSL.
+
+**Procedure.**
+
+1. Run `python3 package/build-archive.py --check-version`. Confirm that
+   replacing the manifest or dependency file with the preceding version in
+   a disposable checkout fails the same check.
+2. Build the five archives following the repository README. Repeat the
+   build in a fresh directory and compare the archive SHA-256 values.
+3. Run `python3 scripts/binary-matrix.py "$CONFIG"`. Extract each package
+   once. Run the same benchmark and provider on 3.0.2, 3.1.8, 3.2.6, 3.3.7,
+   3.4.8, 3.5.10 and 3.6.5. Change only the runtime between executions.
+
+**Acceptance.** Require matching archive, benchmark and module digests. Check the version
+banner and help sections on 3.5.10. Require 3.5.10 build headers, the exact
+requested runtime, 16 distinct functional passes, 48 samples and a final
+`result=PASS` for each invocation. The runner must report 35 successful
+combinations. The benchmark does not test certificates or TLS.
+
+**Evidence.** Record all platform/runtime results, emulation, build environment and
+archive hashes in REPORT.md or the linked manifest. Keep failures and
+retest outcomes separate. Identify release candidates separately from
+published assets.
+
+**Per-run records.** Set `evidence_directory` in the private JSON to an existing empty directory
+to retain command arguments, exit codes, output and pinned artifact hashes
+for each platform and version. Use a new directory for a rerun. These logs
+contain local paths and should remain private.
+
+## TC-059 — Streaming signature callbacks
+
+**Objective.** Exercise the production streaming callbacks in `stream.h` through the
+test fixture, including recovery when buffer allocation fails.
+
+**Preconditions.** Use a Linux x86-64 development build with the OpenSSL headers and libraries
+for the selected runtime. Enable the C address and undefined behavior
+sanitizers for the second run.
+
+**Procedure.**
+
+1. Run `scripts/validate.sh --openssl-prefix "$prefix"` and
+   `scripts/sanitize.sh --openssl-prefix "$prefix"` for each selected runtime.
+2. Check the TC-059 rows from `src/test/stream.c`. The fixture exercises
+   uninitialized and empty input, a null pointer with nonzero length,
+   overflow, failed growth and failed duplication. The allocation hook
+   is local to the test translation unit.
+3. Resume the same operation with a fragmented 65,537-byte binary message.
+   Check independent copies, short signature output, a modified message,
+   a modified signature, reinitialization and release of the original.
+4. Repeat reset, update, duplicate and free 100 times for each profile.
+
+**Acceptance and evidence.** Require nine distinct PASS rows per run, each with the byte and cycle counts.
+Keep the runtime, build mode, exit status and sanitizer diagnostics. Any
+unexpected acceptance, state loss, leak or sanitizer error fails the case.
+
+## TC-060 — Package isolation of experimental TLS signatures
+
+**Objective.** Check the extracted production module on every platform against a separate
+positive control built with the same version and target architecture.
+
+**Preconditions.** Use the five pinned archives and the [TC-058 configuration](test/TC-058-binary-matrix.md).
+Supply OpenSSL 3.5.10 libssl beside libcrypto. Add a `probes` object mapping
+`amd64`, `arm64` and `windows` to private control directories. Use the
+corresponding compiler, Rust target and OpenSSL development prefix for each.
+Use Ubuntu 22.04 controls on both Ubuntu versions.
+
+**Procedure.**
+
+1. Build `src/test/provider_boundary.c` outside the archive using the target
+   compiler with `-DAUTOBRICKS_KPQC_VERSION="$(cat VERSION)"`, OpenSSL include
+   and library paths and `-lssl -lcrypto`. Save as `probe` or `probe.exe`.
+2. In a separate Cargo target directory run
+   `cargo build --locked --release --no-default-features --features test-mtls --target "$target"`.
+   Copy the resulting module into the control directory as
+   `test/autobricks-kpqc.so` or `test/autobricks-kpqc.dll`.
+3. Run `python3 scripts/package-boundary.py CONFIG.json`. The runner verifies
+   archive, module and benchmark digests and checks both binaries for test
+   markers and ASan/TSan initialization symbols. It requires the four TLS
+   test markers in the control.
+4. Run the probe in a new process for each module and each load mode.
+   Use default loading, explicit activation via the provider API and
+   configuration-file activation. Run ARM64 under emulation and execute
+   Windows programs via WSL interop.
+
+**Acceptance and evidence.** Record all 30 TC-060 rows with their TC-045 probe output. Production has no
+provider capability callback and advertises zero experimental signatures in
+all modes. The control advertises zero by default and nine when enabled
+through either explicit path. Check the provider name and version, private
+signature selection and availability of standard ML-DSA and X25519MLKEM768.
+
+## TC-061 — Provider initialization and power-on self-tests
+
+**Objective.** Verify that the OpenSSL module and a separate Rust consumer require a valid
+final image and successful known-answer tests before key generation.
+
+**Preconditions.** Use a Linux release build from the project root with OpenSSL 3, Python 3,
+Rust and a C compiler. Set OPENSSL_DIR, OPENSSL_LIBDIR and LD_LIBRARY_PATH
+for the selected OpenSSL installation. Use its matching module and rlib.
+
+**Procedure.** Run the TC-061 step of scripts/validate.sh or run the following command
+from the repository root with the default Cargo target directory.
+
+```sh
+python3 scripts/provider-post.py "$OPENSSL_DIR/bin/openssl" \
+    bin/cargo/release/libautobricks_kpqc.so \
+    bin/cargo/release/libautobricks_kpqc.rlib
+```
+
+1. Exercise encrypted AIMer key generation through OpenSSL in a fresh process.
+2. Link a standalone Rust consumer and attempt NTRUplus key generation twice.
+3. Exercise the internal query and generation callbacks before initialization
+   and twice after initialization. Keep this unit evidence separate.
+4. Repeat each path with an empty digest, an incorrect digest, an appended
+   byte, and an intentionally incorrect known answer with a matching image
+   digest. The runner changes only temporary copies.
+
+**Acceptance and evidence.** Keep the OpenSSL version, input image hash, exit status and all 15 result
+lines. The normal image produces an encrypted key and permits Rust generation.
+Each invalid module fails initialization without output or a signal.
+Rust must return an operation error twice without requesting entropy.
+The callback test must deny discovery and generation before initialization
+and retain the error state on repeated failure. No private keys are logged.
+
+**Extracted package checks.** After TC-058, run `python3 scripts/package-post.py "$CONFIG"` with the same
+private runtime configuration. The runner verifies each archive and extracted
+binary against the manifest before copying the module to a private directory.
+Each of the 35 combinations requires a normal benchmark pass and four
+initialization failures. Missing and incorrect references, an appended byte,
+and a wrong known answer with a matching file digest must each produce exit
+code 1, an OpenSSL initialization failure and no benchmark output.
+Retain all per-case exit codes. The original archives remain unchanged.
