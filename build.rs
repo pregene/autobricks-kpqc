@@ -362,6 +362,7 @@ fn build_smaug_t(profile: &str, mode: &str) {
 }
 
 fn build_provider() {
+    println!("cargo:rerun-if-changed=package/seal-module.py");
     let openssl_directory = env::var_os("OPENSSL_DIR")
         .map(PathBuf::from)
         .expect("OPENSSL_DIR must identify an OpenSSL 3.0 through 3.6 installation");
@@ -393,6 +394,7 @@ fn build_provider() {
         .define("AUTOBRICKS_KPQC_VERSION", Some(package_version.as_str()))
         .define("KPQC_TEST_MTLS", Some(if test_mtls { "1" } else { "0" }))
         .file("src/native/compat.c")
+        .file("src/provider/integrity.c")
         .file("src/provider/provider.c")
         .compile("kpqc_provider");
     println!(

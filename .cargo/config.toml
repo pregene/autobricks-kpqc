@@ -1,2 +1,3 @@
 [build]
 target-dir = "bin/cargo"
+rustc-workspace-wrapper = "package/seal-module.py"

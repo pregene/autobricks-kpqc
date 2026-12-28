@@ -37,7 +37,7 @@ if [ "$mode" = release ] || [ -n "${KPQC_ARCHIVES:-}" ]; then
     python3 scripts/test-vendor-rejections.py >> "$out/evidence/vendor.txt"
 fi
 printf '%s\n' "$mode" > "$out/evidence/mode.txt"
-sha256sum Cargo.toml Cargo.lock VERSION build.rs .cargo/config.toml benchmark/bm_kpqc.c \
+sha256sum Cargo.toml Cargo.lock VERSION build.rs .cargo/config.toml package/seal-module.py benchmark/bm_kpqc.c \
     > "$out/evidence/sources.sha256"
 find src/native src/provider vendor -type f -exec sha256sum {} + >> "$out/evidence/sources.sha256"
 sha256sum src/*.rs >> "$out/evidence/sources.sha256"

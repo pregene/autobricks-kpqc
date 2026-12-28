@@ -1,5 +1,112 @@
 # Autobricks KpqC Test Report
 
+## Version 1.0.14 — Provider startup and package verification
+
+2026-12-28 · Unsigned integration candidates from the local development tree.
+The source base was fc04aed with the provider startup changes applied.
+The results below apply to the exact [candidate hashes](package/manifest.json).
+They do not certify the module or constitute approval to publish.
+
+### Build and verification history
+
+Docker Desktop was stopped on the initial attempt. The previous temporary
+runtime directories were absent. The first metadata check also rejected the
+1.0.13 package manifest with the 1.0.14 source. After Docker Engine 29.9.3
+started, seven OpenSSL source archives were checked against their SHA-256
+files and missing runtimes were built. Builds used Rust 1.89.0, locked
+dependencies and OpenSSL 3.5.10 headers. The compiler containers ran without
+network access. The host wrote the image reference after linking because
+the compiler images lacked Python.
+
+The initial candidate build established new binary and archive hashes.
+The subsequent build used package/build-docker.sh and package/build-archive.py.
+All five archives matched the first candidates byte for byte. The version
+check passed. Substituting either the 1.0.13 manifest or its dependency
+document in a disposable tree produced the expected rejection. TC-046
+verified the primary archive's 19 members and rejected ten invalid variants.
+
+### Extracted packages
+
+[TC-058](test/TC-058-binary-matrix.md) used one fixed module and benchmark
+per platform. Each cell below represents one successful provider load,
+16 distinct functional passes and 48 samples. All 35 combinations passed
+(560 profile executions and 1,680 samples per matrix run). Each run reported
+the expected OpenSSL runtime and 1.0.14 benchmark banner. The 3.5.10 runs
+also checked version and help. Ubuntu ran in Docker with read-only mounts
+and networking disabled. Both ARM64 rows used emulation. Windows ran
+natively via WSL interop.
+
+| Target | 3.0.2 | 3.1.8 | 3.2.6 | 3.3.7 | 3.4.8 | 3.5.10 | 3.6.5 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Ubuntu 22.04 amd64 | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| Ubuntu 22.04 arm64 | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| Ubuntu 24.04 amd64 | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| Ubuntu 24.04 arm64 | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+| Windows x86_64 | PASS | PASS | PASS | PASS | PASS | PASS | PASS |
+
+[TC-060](test/TC-060-package-boundary.md) ran 30 probes on OpenSSL 3.5.10.
+Counts are experimental TLS signature schemes observed in default, explicit
+API and configuration-file loading order. Each probe checked provider
+identity, version and standard algorithm availability.
+
+| Target | Production | Separate test module | Archive SHA-256 |
+| --- | --- | --- | --- |
+| ubuntu-22.04-amd64 | 0 / 0 / 0 | 0 / 9 / 9 | `32acfff556d642151f7d759a3547a767538848c9935352f07d5ee0135b626815` |
+| ubuntu-22.04-arm64 | 0 / 0 / 0 | 0 / 9 / 9 | `35d95dac32a044b24045aeb717f722e49cfcc621134f6e8099ca69f30565d6cf` |
+| ubuntu-24.04-amd64 | 0 / 0 / 0 | 0 / 9 / 9 | `d6499564a65f964a9d12649710567acc8f461c93bbc400b3a54f171dc58746ad` |
+| ubuntu-24.04-arm64 | 0 / 0 / 0 | 0 / 9 / 9 | `087c072f0d83bea16e99a09758589bce7d8c619f5b4306314faaee0c231761c4` |
+| windows-x86_64 | 0 / 0 / 0 | 0 / 9 / 9 | `01e66a7c25d8b3903e91c934369f845a481712d70c64ff3d5eb066f1bb5d7d62` |
+
+### Startup and functional tests
+
+[TC-061](test/TC-061-provider-post.md) exercised a normal module and four
+failure conditions on private copies. The known-answer fault used a matching
+file digest to distinguish POST failure from an integrity mismatch.
+The initial parallel log joined two successful results on a single line.
+The evidence check rejected that log. Output was serialized for the rerun.
+
+The repeated TC-058 run again passed all 35 combinations. For TC-061,
+all 35 normal controls returned exit code 0. The 140 negative cases
+(35 each for missing reference, incorrect reference, appended data and
+incorrect known answer) returned exit code 1 with an OpenSSL initialization
+failure and no benchmark output. All 175 individual rows were checked
+against the expected platform, runtime, case and exit code.
+
+The private evidence index (`SHA256SUMS`) has SHA-256
+`ef2351bd7c351db121181e7397f716350307681dd7b4724128e452bfebdecdfd`.
+It covers both TC-058 runs, command logs, libcrypto digests, build records
+and separate TC-060 and TC-061 results. Reproduce the package tests with
+`scripts/binary-matrix.py`, `scripts/package-boundary.py` and
+`scripts/package-post.py` using the private configuration described in
+[TC-058](test/TC-058-binary-matrix.md).
+
+The Linux amd64 source candidate built against OpenSSL 3.6.5 passed the
+15 OpenSSL, public Rust and internal callback cases. These included attempts
+before initialization and repeated calls after failure. The panic gate
+completed all 16 profiles. The 1.0.14 native suite also passed TC-029
+(100 upstream cases for each of 16 profiles), TC-030 (ten shared and mixed
+workloads through 32 threads), TC-055 (437,824 heap bytes after warmup and
+after 100 rounds), and TC-059 (nine streaming signature profiles).
+
+The integrity boundary assumes administrator protection of the installed
+image and its directory. The check cannot authenticate a replacement of
+both verifier and reference.
+
+### Release verification
+
+A Docker rebuild from the public source tree reproduced all five pinned
+archives. The extracted packages passed TC-058, TC-060 and TC-061 again.
+For the Ubuntu 22.04 amd64 archive, scripts/test-release.sh verified staged
+installation and removal. OpenSSL 3.5.10 and 3.6.5 each passed all 16
+profiles from both the extracted and installed layouts. Each runtime
+verified nine roots, nine intermediates and 16 leaf certificates, rejected
+80 invalid chains and denied seven attempts to use KEM keys for signing.
+
+Production TLS 1.3 tests used OpenSSL's ML-DSA profiles across four ordered
+runtime pairs. All 12 mutual TLS sessions passed with 24,000 messages
+and 72 negative cases rejected. These certificate and TLS results apply
+only to the primary Linux package.
+
 ## Version 1.0.13 — Streaming regression and package isolation
 
 2026-12-23 · Unsigned integration candidates. This build adds a C regression

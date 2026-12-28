@@ -10,6 +10,9 @@ import sys
 import tarfile
 import tempfile
 import zipfile
+from threading import Lock
+
+OUTPUT_LOCK = Lock()
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = (ROOT / "VERSION").read_text().strip()
@@ -26,8 +29,16 @@ def verify(path, digest):
     require(hashlib.sha256(path.read_bytes()).hexdigest() == digest, f"digest mismatch {path.name}")
 
 
-def run(command, directory, *args):
-    return subprocess.check_output([*command, *args], cwd=directory, text=True, timeout=180)
+def run(command, directory, evidence, *args):
+    result = subprocess.run([*command, *args], cwd=directory, text=True,
+                            capture_output=True, timeout=180)
+    if evidence is not None:
+        with evidence.open("a", encoding="utf-8") as log:
+            log.write(json.dumps({"command": result.args, "exit": result.returncode}) + "\n")
+            log.write(result.stdout)
+            log.write(result.stderr)
+    result.check_returncode()
+    return result.stdout
 
 
 def check(platform, pins, config):
@@ -64,12 +75,17 @@ def check(platform, pins, config):
                     "-e", "LD_LIBRARY_PATH=/crypto", "-e", "OPENSSL_CONF=/dev/null",
                     "-w", "/app", config["images"][platform], "./bm-kpqc",
                 ]
+            evidence = None
+            if "evidence_directory" in config:
+                evidence = Path(config["evidence_directory"]) / f"{platform}-{version}.log"
+                with evidence.open("x", encoding="utf-8") as log:
+                    log.write(json.dumps(pins, sort_keys=True) + "\n")
             if version == "3.5.10":
-                require(run(command, directory, "--version").splitlines() == [BANNER], "version")
-                help_lines = run(command, directory, "--help").splitlines()
+                require(run(command, directory, evidence, "--version").splitlines() == [BANNER], "version")
+                help_lines = run(command, directory, evidence, "--help").splitlines()
                 require(help_lines[0] == BANNER and
                         all(h in help_lines for h in ("Usage", "Global options", "Examples")), "help")
-            lines = run(command, directory, "--provider-path", ".", "--samples", "3").splitlines()
+            lines = run(command, directory, evidence, "--provider-path", ".", "--samples", "3").splitlines()
             require(lines[0] == BANNER and lines[1].startswith("headers=OpenSSL 3.5.10 ")
                     and f" runtime=OpenSSL {version} " in lines[1], f"wrong runtime {lines[:2]}")
             profiles = [line.split()[1] for line in lines if line.startswith("functional profile=")]
@@ -78,7 +94,8 @@ def check(platform, pins, config):
                     and not any("FAIL" in line for line in lines), f"{platform} {version}")
             verify(module, pins["module"])
             verify(exe, pins["benchmark"])
-            print(f"[TC-058][PASS] {platform} runtime={version} profiles=16 samples=48", flush=True)
+            with OUTPUT_LOCK:
+                print(f"[TC-058][PASS] {platform} runtime={version} profiles=16 samples=48", flush=True)
 
 
 if __name__ == "__main__":

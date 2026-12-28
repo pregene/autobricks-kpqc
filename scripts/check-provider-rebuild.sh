@@ -8,7 +8,9 @@ cd "$(dirname "$0")/.."
 root=$PWD
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-cp -R Cargo.toml Cargo.lock VERSION build.rs vendor src "$work/"
+mkdir "$work/package"
+cp package/seal-module.py "$work/package/"
+cp -R .cargo Cargo.toml Cargo.lock VERSION build.rs vendor src "$work/"
 cd "$work"
 echo "TEST CATEGORY: TC-013 TC-045 PROVIDER REBUILD"
 "$OPENSSL_DIR/bin/openssl" version

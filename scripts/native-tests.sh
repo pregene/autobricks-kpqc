@@ -37,9 +37,11 @@ if [ "${3:-}" != "--compat-only" ]; then
     fi
     echo "TEST CATEGORY: TC-059 STREAMING SIGNATURE CALLBACKS"
     compile_test stream "$archive"
+    python3 package/seal-module.py "$out/stream"
     timeout 120 "$out/stream"
     echo "TEST CATEGORY: TC-018 TC-021 TC-028 TC-054 KEY VALIDATION, RECOVERY AND ERASURE"
     compile_test key_validation "$archive"
+    python3 package/seal-module.py "$out/key_validation"
     timeout 340 "$out/key_validation" "$out/providers"
 fi
 echo "TEST CATEGORY: TC-034 TC-035 TC-036 KEY STORAGE AND RESTORATION"
@@ -49,6 +51,7 @@ if [ "${3:-}" != "--compat-only" ]; then
     echo "TEST CATEGORY: TC-029 ADAPTER KNOWN-ANSWER TESTS"
     common=vendor/aimer/Reference_Implementation/common
     compile_test adapter_kat -I"$common" "$common/rng.c" "$common/aes.c" "$archive"
+    python3 package/seal-module.py "$out/adapter_kat"
     timeout 900 "$out/adapter_kat"
 fi
 compile_test process_kpqc

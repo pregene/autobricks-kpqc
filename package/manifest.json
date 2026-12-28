@@ -1,104 +1,104 @@
 {
-  "module": "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/usr/lib/autobricks/libautobricks_kpqc_1.0.13.so",
-  "benchmark": "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/bm-kpqc",
+  "module": "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/usr/lib/autobricks/libautobricks_kpqc_1.0.14.so",
+  "benchmark": "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/bm-kpqc",
   "members": {
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64": {
       "type": "dir"
     },
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/third-party-licenses": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/third-party-licenses": {
       "type": "dir"
     },
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/usr": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/usr": {
       "type": "dir"
     },
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/usr/lib": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/usr/lib": {
       "type": "dir"
     },
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/usr/lib/autobricks": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/usr/lib/autobricks": {
       "type": "dir"
     },
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/usr/lib/autobricks/libautobricks_kpqc_1.0.13.so": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/usr/lib/autobricks/libautobricks_kpqc_1.0.14.so": {
       "type": "file",
-      "sha256": "a2670ae4fe5ec74a252f4c2764c79a9c01b2f7b09030ec7f05d52ee5773b3999"
+      "sha256": "3d6246054766a00f66d09771766f350756754d2fd1e9a58d7d0cba1ad816dc8f"
     },
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/bm-kpqc": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/bm-kpqc": {
       "type": "file",
-      "sha256": "149cd61c0f9301b1c190aa527b427f597b7673086b1488ea6518bafe0700aa47"
+      "sha256": "24e513da1ea0c92990c797729ce7af373410394fb688136f6dccf355c64ca6c7"
     },
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/README.md": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/README.md": {
       "type": "file",
-      "sha256": "81ac9d1f59c4a91f29099a7d450532b926d52ed0ad42ad71b6528afe12b10ab6"
+      "sha256": "c82649ca4456087e5e5d3c2784bceacb8bbe619cdee0b5b993fe917eed811602"
     },
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/DEPENDENCIES.md": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/DEPENDENCIES.md": {
       "type": "file",
-      "sha256": "5c67383517655f3b84f9812f9700ef31583612eb69c332710ced986378060125"
+      "sha256": "c31add9ff4104000199d54be6d0ec3a9e99021e2df6cb49240128b5ddf51c8ca"
     },
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/third-party-licenses/AIMer-LICENSE.txt": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/third-party-licenses/AIMer-LICENSE.txt": {
       "type": "file",
       "sha256": "7a22465ddc0a06bec9ce1ad8a1dc2772906e7ae628d1c34ec602cb6c54ae1a45"
     },
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/third-party-licenses/AIMer-NOTICE.txt": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/third-party-licenses/AIMer-NOTICE.txt": {
       "type": "file",
       "sha256": "013ac247dc09911bb544c851bb30afa205192afa795b0a6cf73c04f2faef04cc"
     },
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/third-party-licenses/HAETAE-LICENSE.txt": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/third-party-licenses/HAETAE-LICENSE.txt": {
       "type": "file",
       "sha256": "2e785334ce49fd9b5ed8cae8af2fca7c614d5ca290ecaac8ba3fade5a79fe0d0"
     },
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/third-party-licenses/NTRUplus-LICENSE.txt": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/third-party-licenses/NTRUplus-LICENSE.txt": {
       "type": "file",
       "sha256": "fc50cdff5695ed2aedde871816fbd86cb0e33a3b315b25948489418dacd9c81a"
     },
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/third-party-licenses/SMAUG-T-LICENSE.txt": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/third-party-licenses/SMAUG-T-LICENSE.txt": {
       "type": "file",
       "sha256": "7ac028c9072ed4aac81a065f8f734e04e24d3000e4d6833f0f4e0ac1839f678f"
     },
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/autobricks-kpqc.so": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/autobricks-kpqc.so": {
       "type": "symlink",
-      "target": "usr/lib/autobricks/libautobricks_kpqc_1.0.13.so"
+      "target": "usr/lib/autobricks/libautobricks_kpqc_1.0.14.so"
     },
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/usr/lib/libautobricks_kpqc.so": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/usr/lib/libautobricks_kpqc.so": {
       "type": "symlink",
-      "target": "autobricks/libautobricks_kpqc_1.0.13.so"
+      "target": "autobricks/libautobricks_kpqc_1.0.14.so"
     },
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/LICENSE": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/LICENSE": {
       "type": "file",
       "sha256": "6482378c8d173b4baed95f543b0af1be0f22d8d13a7d5342958cc33751c9b03f"
     },
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/third-party-licenses/OpenSSL-3.5.10-LICENSE.txt": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/third-party-licenses/OpenSSL-3.5.10-LICENSE.txt": {
       "type": "file",
       "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
     },
-    "autobricks-kpqc-1.0.13-ubuntu-22.04-amd64/third-party-licenses/README.md": {
+    "autobricks-kpqc-1.0.14-ubuntu-22.04-amd64/third-party-licenses/README.md": {
       "type": "file",
       "sha256": "e7a1ce49e9cb31dea27342fed36153fc4d1e7eaf2e1184154fe5493e72a16cd6"
     }
   },
   "platforms": {
     "ubuntu-22.04-amd64": {
-      "benchmark": "149cd61c0f9301b1c190aa527b427f597b7673086b1488ea6518bafe0700aa47",
-      "module": "a2670ae4fe5ec74a252f4c2764c79a9c01b2f7b09030ec7f05d52ee5773b3999",
-      "archive": "bf4016922bd42d50fd108bf003b515d6bb66956f1a7b317e1dde391dd40e551c"
+      "benchmark": "24e513da1ea0c92990c797729ce7af373410394fb688136f6dccf355c64ca6c7",
+      "module": "3d6246054766a00f66d09771766f350756754d2fd1e9a58d7d0cba1ad816dc8f",
+      "archive": "32acfff556d642151f7d759a3547a767538848c9935352f07d5ee0135b626815"
     },
     "ubuntu-22.04-arm64": {
-      "benchmark": "b91bfe019d92f02cd4e61ecf1b77871a8cbefed46e8f15ee8698d4c4b49f1aad",
-      "module": "5dd28f4cd5b648e061fe886938c72a57eccd9324701c0b556b1c24ff7899e3f6",
-      "archive": "46db06dd1f776011c767a6190c239dcf331992102d14e6a21e77c88846b98773"
+      "benchmark": "d76729d19be69035eb2f53bf144d0965141048db1dc328c84fab4ce0d9efde32",
+      "module": "8b130e2efca0af13dea31562d80a6410f21c34b00c66fa5d784fe46ea506e3ea",
+      "archive": "35d95dac32a044b24045aeb717f722e49cfcc621134f6e8099ca69f30565d6cf"
     },
     "ubuntu-24.04-amd64": {
-      "benchmark": "00dcbd2f0da6153bfeceb81b9e473f13abe00e96d9a9c0852d3d73923adb72af",
-      "module": "974227c648b6b988876efd9a026e081421921adc8ca5a54d69a6023077ee7f4f",
-      "archive": "b1e838a5823afe92c53328406bf17a1f1c316a7b485c50cc19a3eccd910ec451"
+      "benchmark": "6b5bb27232a9a1d3621912b23a84b89b9f4fe0d28a5b64cf3b06a1236a74df7c",
+      "module": "f3b8586b16493b7bdd534899151630e1e60958a0e13a2ebd721514e77094ce8e",
+      "archive": "d6499564a65f964a9d12649710567acc8f461c93bbc400b3a54f171dc58746ad"
     },
     "ubuntu-24.04-arm64": {
-      "benchmark": "dac5b1243e2029943ad5467620b5d53702f23520c52f80cecd3eac461e8aa1ad",
-      "module": "49688546ad38063d7de406f5f9516b4745ce6d975ea0e8b3c8aaf378d68ade1f",
-      "archive": "aa00d6e2a3aaeb0211edeada48e6ece49ab5147f01c5acf73e2c484352d77a43"
+      "benchmark": "18ec5893d9b88b5ecbcf085ca23f6806d987ccd70e3f6feaa4b4cfa339d4b9fe",
+      "module": "d91436ef0984e905795a3d4ebdd25e96bf4d8747ca91213f6f14c88391e2527b",
+      "archive": "087c072f0d83bea16e99a09758589bce7d8c619f5b4306314faaee0c231761c4"
     },
     "windows-x86_64": {
-      "module": "f2164da1c22430786de4fd56a6120fa76c12cea589ef119baa944227ff6be2b1",
-      "benchmark": "2012da2fd508ae7f2bcf699311b76ae9e2cacdf9de0b6a13bfb8c7a2159c3050",
-      "archive": "e824b9d186ad345567ff6ef15eac20718875c45034c08ece39ad00dbff5f4e65"
+      "module": "c77bfdfd311caa2effe12aaaedd047239a90c78096b3344f59bd1807146fe6df",
+      "benchmark": "e3a1de07b52d09bf6c4072967ba0a82424037e460a26462e69bbe4f76b62a545",
+      "archive": "01e66a7c25d8b3903e91c934369f845a481712d70c64ff3d5eb066f1bb5d7d62"
     }
   }
 }

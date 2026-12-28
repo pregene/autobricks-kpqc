@@ -81,6 +81,7 @@ static void exercise(struct provider_context *provider, const struct profile *pr
 
 int main(void)
 {
+    REQUIRE(kpqc_ready());
     struct provider_context provider = {.get_entropy = provide, .cleanup_entropy = release};
     unsigned count = 0;
     for (size_t i = 0; i < sizeof(profiles) / sizeof(*profiles); ++i) {

@@ -5,6 +5,7 @@ use std::ptr;
 type EntropyCallback = unsafe extern "C" fn(*mut c_void, *mut u8, usize) -> i32;
 
 unsafe extern "C" {
+    fn kpqc_ready() -> std::ffi::c_int;
     fn kpqc_aimer_public_key_bytes() -> usize;
     fn kpqc_aimer_private_key_bytes() -> usize;
     fn kpqc_aimer_signature_bytes() -> usize;
@@ -188,6 +189,15 @@ where
     )
 }
 
+fn require_post() -> Result<(), NativeError> {
+    // SAFETY: no arguments, synchronized internally for the lifetime of this image.
+    if unsafe { kpqc_ready() } == 1 {
+        Ok(())
+    } else {
+        Err(NativeError::Operation)
+    }
+}
+
 impl SignatureProfile {
     fn sizes(self) -> (usize, usize, usize) {
         // SAFETY: Size accessors take no pointers and return compile-time
@@ -214,6 +224,7 @@ impl SignatureKeyPair {
     where
         F: FnMut(&mut [u8]) -> Result<(), EntropyError>,
     {
+        require_post()?;
         let (public_length, private_length, _) = profile.sizes();
         let mut public_key = vec![0_u8; public_length];
         let mut private_key = vec![0_u8; private_length];
@@ -257,6 +268,7 @@ impl SignatureKeyPair {
     where
         F: FnMut(&mut [u8]) -> Result<(), EntropyError>,
     {
+        require_post()?;
         let (_, _, maximum_signature_length) = self.profile.sizes();
         let mut signature = vec![0_u8; maximum_signature_length];
         let mut signature_length = maximum_signature_length;
@@ -295,6 +307,9 @@ impl SignatureKeyPair {
     }
 
     pub fn verify(&self, message: &[u8], signature: &[u8]) -> bool {
+        if require_post().is_err() {
+            return false;
+        }
         // SAFETY: All pointers refer to live slices, and verification does
         // not retain them after the call.
         unsafe {
@@ -355,6 +370,7 @@ impl KemKeyPair {
     where
         F: FnMut(&mut [u8]) -> Result<(), EntropyError>,
     {
+        require_post()?;
         let (public_length, private_length, _, _) = profile.sizes();
         let mut public_key = vec![0_u8; public_length];
         let mut private_key = vec![0_u8; private_length];
@@ -397,6 +413,7 @@ impl KemKeyPair {
     where
         F: FnMut(&mut [u8]) -> Result<(), EntropyError>,
     {
+        require_post()?;
         let (_, _, ciphertext_length, secret_length) = self.profile.sizes();
         let mut ciphertext = vec![0_u8; ciphertext_length];
         let mut shared_secret = vec![0_u8; secret_length];
@@ -430,6 +447,7 @@ impl KemKeyPair {
     }
 
     pub fn decapsulate(&self, ciphertext: &[u8]) -> Result<Vec<u8>, NativeError> {
+        require_post()?;
         let (_, _, required_ciphertext_length, secret_length) = self.profile.sizes();
         if ciphertext.len() != required_ciphertext_length {
             return Err(NativeError::InvalidInput);

@@ -62,5 +62,6 @@
 | TC-058 | Run unchanged packages with seven OpenSSL runtimes. | [Binary matrix](TC-058-binary-matrix.md) |
 | TC-059 | Check streaming signature state and allocation failures. | [Streaming callbacks](TC-059-stream.md) |
 | TC-060 | Check TLS test isolation on all packages. | [Package boundaries](TC-060-package-boundary.md) |
+| TC-061 | Verify module integrity, POST and operation gating. | [Provider startup](TC-061-provider-post.md) |
 
-[TESTCASE.md](../TESTCASE.md) and the linked specifications define all 60 cases.
+[TESTCASE.md](../TESTCASE.md) and the linked specifications define all 61 cases.

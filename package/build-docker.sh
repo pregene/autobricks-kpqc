@@ -18,7 +18,8 @@ python3 package/build-archive.py --check-version
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 mkdir "$work/source" "$work/home"
-cp -R .cargo Cargo.toml Cargo.lock VERSION build.rs benchmark vendor src package "$work/source/"
+# These compiler images have no Python. Seal on the build host after linking.
+cp -R Cargo.toml Cargo.lock VERSION build.rs benchmark vendor src package "$work/source/"
 cargo vendor --offline --locked "$work/deps" > "$work/cargo-config"
 sed "s|$work/deps|/w/deps|" "$work/cargo-config" > "$work/home/config.toml"
 docker run --rm --network none --user "$(id -u):$(id -g)" \
@@ -27,6 +28,11 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
     -e CARGO_BUILD_JOBS=4 -e CARGO_TARGET_DIR=/w/target "$2" \
     sh -ec 'export PATH=/rust/bin:$PATH; exec package/build-platform.sh "$1"' sh "$target"
 dest="bin/${target%-*}/${target##*-}"
+module="libautobricks_kpqc_$(cat VERSION).so"
+if [ "$target" = windows-x86_64 ]; then
+    module=autobricks-kpqc.dll
+fi
+python3 package/seal-module.py "$work/source/$dest/$module"
 mkdir -p "$dest"
 cp -p "$work/source/$dest/"* "$dest/"
 if [ "$target" = ubuntu-22.04-amd64 ]; then

@@ -1,11 +1,12 @@
 # Autobricks KpqC Test Cases
 
 This document defines the complete functional and performance test scope for
-Autobricks KpqC 1.0.13. See [TC-057](test/TC-057-openssl-compatibility.md) for source compatibility and [TC-058](test/TC-058-binary-matrix.md) for packaged binary compatibility. Test evidence and measured results are recorded in
+Autobricks KpqC 1.0.14. See [TC-057](test/TC-057-openssl-compatibility.md) for source compatibility and [TC-058](test/TC-058-binary-matrix.md) for packaged binary compatibility. Test evidence and measured results are recorded in
 `REPORT.md`.
 
 See [TC-059](test/TC-059-stream.md) for streaming signature regression and
 [TC-060](test/TC-060-package-boundary.md) for package isolation.
+[TC-061](test/TC-061-provider-post.md) covers module integrity and startup tests.
 
 ## Profile matrix
 

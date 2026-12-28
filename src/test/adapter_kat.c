@@ -139,6 +139,7 @@ static void run_case(FILE *file, const struct profile *p)
 
 int main(void)
 {
+    REQUIRE(kpqc_ready());
     FILE *inventory = fopen("vendor/vectors.txt", "r");
     REQUIRE(inventory);
     char name[64], path[256];

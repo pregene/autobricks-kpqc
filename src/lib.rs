@@ -17,6 +17,11 @@ unsafe extern "C" {
     ) -> c_int;
 }
 
+/// Initialize the provider and publish its dispatch only after startup checks.
+///
+/// # Safety
+/// OpenSSL must supply its live core handle, a terminated dispatch table and
+/// separate writable output slots as specified by the OpenSSL 3 provider ABI.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn OSSL_provider_init(
     handle: *const c_void,

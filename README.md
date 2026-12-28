@@ -53,9 +53,9 @@ implementations, an OpenSSL EVP benchmark and validation cases. The provider
 exposes every upstream parameter set: AIMer 128f/128s/192f/192s/256f/256s,
 HAETAE 2/3/5, NTRU+ 768/864/1152 and SMAUG-T 1/3/5/T.
 
-## OpenSSL compatibility in development version 1.0.13
+## OpenSSL compatibility in development version 1.0.14
 
-The [binary matrix](test/TC-058-binary-matrix.md) tests five unsigned 1.0.13
+The [binary matrix](test/TC-058-binary-matrix.md) tests five unsigned 1.0.14
 candidate packages built with OpenSSL 3.5.10 headers. Each package uses one
 fixed provider and benchmark across seven runtimes. See [REPORT.md](REPORT.md)
 for exact versions, artifact hashes and coverage.
@@ -84,7 +84,7 @@ for setup, scope and evidence.
 
 Version 1.0.11 extended Linux source compatibility. Its published packages
 were tested on OpenSSL 3.5.10 at release time. The tag retained 1.0.10
-packaging metadata. The 1.0.13 candidate results apply only to the hashes in
+packaging metadata. The 1.0.14 candidate results apply only to the hashes in
 the [current package manifest](package/manifest.json).
 
 The **1.0.10 release** retains the production and experimental TLS split
@@ -147,7 +147,7 @@ SHA-256, specification revision, license, vector provenance and local patches
 in the [vendor manifest](vendor/manifest.json). The [vector inventory](vendor/vectors.txt)
 records the matching responses and their digests.
 
-The adopted upstream reference distributions for 1.0.13 are listed below.
+The adopted upstream reference distributions for 1.0.14 are listed below.
 
 - [AIMer](https://github.com/samsungsds-opensource/AIMer) retains V3.0 rowpar.
 - [HAETAE](https://www.kpqc.cryptolab.co.kr/haetae) moves from 1.1.2 to 1.2.1
@@ -308,6 +308,41 @@ The boundary check requires Python 3, GNU coreutils and the matching
 libssl development files. It checks the module before copying it to
 the shared development path. Keep Cargo features disabled for production.
 `--all-features` includes the experimental module behavior.
+
+### Startup checks for source builds
+
+Build from the repository root so Cargo uses the Python 3 workspace wrapper
+in `.cargo/config.toml`. The wrapper writes a SHA-256 reference into the
+final linked image. The digest covers the entire file with the 32-byte
+reference field zeroed. Do not strip, re-link or otherwise modify it afterward.
+For a separate application statically linking the Rust library, run
+`python3 package/seal-module.py <final-executable>` once on the freshly
+linked application in the trusted build environment. Never generate a new
+reference from an installed or untrusted file.
+
+The build system, loader, OS and OpenSSL default provider are trusted.
+The installer must protect the image, its parent directories and loader links
+against replacement by the runtime account and other unauthorized users.
+Use administrator ownership and read-only access for consumers, including
+equivalent ACLs on Windows. Linux also requires readable `/proc/self/maps`
+and rejects group- or world-writable images. The embedded digest detects
+file changes relative to the protected reference. It cannot authenticate a
+replacement of both code and reference or prevent execution by a compromised
+loader. This check covers the backing file at startup, not live memory.
+
+Before registration, the provider verifies the image and tests all 16 profiles
+once per loaded image. The public Rust API triggers the same checks on first
+use in its host image. Concurrent callers wait for completion. Only the running
+state permits operations. A failed test leaves that image in the error state.
+The internal adapters used for testing are not provider exports.
+
+The startup answers in `src/provider/post_answers.inc` were fixed from the
+1.0.13 adapters using a byte counter starting at zero for each profile.
+They cover the public and private key bytes followed by the signature over
+`Autobricks KpqC POST` or the ciphertext and both shared secrets. Startup also
+checks signature verification or shared-secret agreement. TC-029 independently
+compares the adapters with upstream vectors. See [TC-061](test/TC-061-provider-post.md)
+for the startup regression procedure.
 
 The Rust build artifact is
 `bin/cargo/release/libautobricks_kpqc.so`. OpenSSL resolves a provider by its
@@ -555,7 +590,7 @@ AIMer-128s have equal public key sizes.
 ### Installed module configuration
 
 For a versioned installation, the loader link `/usr/lib/autobricks-kpqc.so` resolves to
-`/usr/lib/autobricks/libautobricks_kpqc_1.0.13.so`. A component that loads it through an
+`/usr/lib/autobricks/libautobricks_kpqc_1.0.14.so`. A component that loads it through an
 OpenSSL configuration file keeps that configuration under
 `/etc/autobricks/kpqc/`. For example:
 

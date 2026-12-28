@@ -230,6 +230,9 @@ if [ -z "$compat_only" ]; then
 fi
 build_release
 build_test_provider
+LD_LIBRARY_PATH="$openssl_libdir" python3 scripts/provider-post.py \
+    "$openssl_prefix/bin/openssl" "$out/providers/autobricks-kpqc.so" \
+    "$CARGO_TARGET_DIR/release/libautobricks_kpqc.rlib"
 sh scripts/native-tests.sh "$out" "$CARGO_TARGET_DIR/release/libautobricks_kpqc.rlib" $compat_only
 
 if [ -z "$compat_only" ]; then

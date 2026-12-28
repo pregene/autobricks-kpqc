@@ -190,6 +190,8 @@ static void *new_generation(struct provider_context *provider,
 KPQC_SIGNATURES(SIGNATURE_PROFILE)
 KPQC_KEMS(KEM_PROFILE)
 
+#include "post.h"
+
 #define PROFILE_CONSTRUCTORS(NAME, PROFILE)                                    \
     static void *NAME##_new(void *provider)                                    \
     { return new_key(provider, &PROFILE); }                                    \
@@ -211,7 +213,7 @@ static void *generate(void *generation_data, OSSL_CALLBACK *callback,
     int status = -1;
     (void)callback;
     (void)callback_argument;
-    if (generation == NULL)
+    if (post_state != RUNNING || generation == NULL)
         return NULL;
     key = new_key(generation->provider, generation->profile);
     if (key == NULL)
@@ -504,6 +506,8 @@ static int operation_init(void *operation_data, void *key_data,
                           const OSSL_PARAM parameters[])
 {
     struct operation_context *operation = operation_data;
+    if (post_state != RUNNING)
+        return 0;
     (void)parameters;
     if (operation == NULL || key_data == NULL)
         return 0;
@@ -525,6 +529,8 @@ static int sign_message(void *operation_data, unsigned char *signature,
                         const unsigned char *message, size_t message_length)
 {
     struct operation_context *operation = operation_data;
+    if (post_state != RUNNING)
+        return 0;
     size_t public_length = 0, private_length = 0, maximum = 0;
     size_t secret_length = 0;
     if (operation == NULL || operation->key == NULL ||
@@ -550,6 +556,8 @@ static int verify_message(void *operation_data, const unsigned char *signature,
                           const unsigned char *message, size_t message_length)
 {
     struct operation_context *operation = operation_data;
+    if (post_state != RUNNING)
+        return 0;
     if (operation == NULL || operation->key == NULL ||
         operation->key->public_key == NULL)
         return 0;
@@ -588,6 +596,8 @@ static int encapsulate(void *operation_data, unsigned char *ciphertext,
                        size_t *secret_length)
 {
     struct operation_context *operation = operation_data;
+    if (post_state != RUNNING)
+        return 0;
     size_t public_length = 0, private_length = 0, required_ciphertext = 0;
     size_t required_secret = 0;
     if (operation == NULL || operation->key == NULL ||
@@ -618,6 +628,8 @@ static int decapsulate(void *operation_data, unsigned char *secret,
                        size_t ciphertext_length)
 {
     struct operation_context *operation = operation_data;
+    if (post_state != RUNNING)
+        return 0;
     size_t public_length = 0, private_length = 0, required_ciphertext = 0;
     size_t required_secret = 0;
     if (operation == NULL || operation->key == NULL ||
@@ -670,6 +682,8 @@ static const OSSL_ALGORITHM *query(void *provider, int operation,
 {
     (void)provider;
     *no_cache = 0;
+    if (!provider || post_state != RUNNING)
+        return NULL;
     if (operation == OSSL_OP_ENCODER)
         return encoders;
     if (operation == OSSL_OP_DECODER)
@@ -714,7 +728,7 @@ static int get_params(void *provider, OSSL_PARAM parameters[])
             parameter, STRINGIFY_VALUE(AUTOBRICKS_KPQC_VERSION)))
         return 0;
     parameter = OSSL_PARAM_locate(parameters, OSSL_PROV_PARAM_STATUS);
-    return parameter == NULL || OSSL_PARAM_set_int(parameter, 1);
+    return parameter == NULL || OSSL_PARAM_set_int(parameter, post_state == RUNNING);
 }
 
 static void teardown(void *provider) { free(provider); }
@@ -738,6 +752,12 @@ int kpqc_provider_init(const OSSL_CORE_HANDLE *handle,
                        const OSSL_DISPATCH *input,
                        const OSSL_DISPATCH **output, void **provider)
 {
+    if (!output || !provider)
+        return 0;
+    *output = NULL;
+    *provider = NULL;
+    if (!handle || !input || !kpqc_ready())
+        return 0;
     struct provider_context *context = calloc(1, sizeof(*context));
     if (context == NULL)
         return 0;

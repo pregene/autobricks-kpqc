@@ -223,6 +223,7 @@ static int check_entropy(const struct profile *p)
 
 int main(int argc, char **argv)
 {
+    REQUIRE(kpqc_ready());
     REQUIRE(argc == 2 && OSSL_PROVIDER_set_default_search_path(NULL, argv[1]));
     OSSL_PROVIDER *def = OSSL_PROVIDER_load(NULL, "default");
     OSSL_PROVIDER *mod = OSSL_PROVIDER_load(NULL, "autobricks-kpqc");

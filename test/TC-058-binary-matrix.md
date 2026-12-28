@@ -41,3 +41,10 @@ Record all platform/runtime results, emulation, build environment and
 archive hashes in REPORT.md or the linked manifest. Keep failures and
 retest outcomes separate. Identify release candidates separately from
 published assets.
+
+### Per-run records
+
+Set `evidence_directory` in the private JSON to an existing empty directory
+to retain command arguments, exit codes, output and pinned artifact hashes
+for each platform and version. Use a new directory for a rerun. These logs
+contain local paths and should remain private.
